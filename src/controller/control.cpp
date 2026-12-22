@@ -629,7 +629,6 @@ void DryerController::tick() {
   updateServoSmooth();
   if (millis() - lastDryLog < 250) return;
   lastDryLog = millis();
-  if (hx711MultiPtr) hx711Multi.getMassMulti(index());
   //=== TIMER ===
   if (dryStartMs_ == 0 && isDry) {
     const float err = targetTemp_ - air_temp;
@@ -717,7 +716,7 @@ float DryerController::storageTargetByTemperature(uint8_t idx) {
     DEBUG_E("Heating Boost targetTemp_ = %d", lastDryTemp_);
   }
 
-  const float lo = 45.0f;
+  const float lo = 35.0f; // минимум цели воздуха; совпадает с min в menu_v2.yaml
   const float hi = menu.air_max_temp[idx];
   if (t_air < lo) t_air = lo;
   if (t_air > hi) t_air = hi;

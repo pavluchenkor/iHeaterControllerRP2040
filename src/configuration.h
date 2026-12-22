@@ -16,23 +16,22 @@
 #define VH_SNAPSHOT_FALL_C 1.0f    // setpoint упал на >1°C disarm уже не греем
 
 /* ---- Hardware Configuration ----
- * Порты конфигурируются в рантайме через меню (menu.port*_mode).
- * См. port_config.h: hasScreen(), hasLink(), getLinkPort(), getScalesPort()
+ * На плате один контроллер нагрева. Значение должно совпадать с
+ * --num-units генератора меню: от него зависят массивы MenuState и EEPROM.
  */
-#define MAX_NUM_UNITS 3
+#define MAX_NUM_UNITS 1
 #define NUM_UNITS MAX_NUM_UNITS
 
 // Модуль UART компилируется всегда, инициализируется только при наличии LNK-порта.
 
 // Serial  = USB (не требует дополнительных пинов)
-// Serial1/Serial2 - пины определены в hardware.h (UART1_TX_PIN, UART1_RX_PIN, etc.)
+// Serial1 (link) - пины определены в hardware/pins.h (CRADLE_TX_PIN, CRADLE_RX_PIN)
 
 #define UART_BAUD_RATE 115200 // Скорость передачи (baud)
 
 // Интервалы отправки данных (миллисекунды)
 #define UART_TELEMETRY_INTERVAL_MS 5000  // Телеметрия (температура, влажность) каждые 5 сек
 #define UART_STATUS_INTERVAL_MS 10000    // Статус (режим, таймеры) каждые 10 сек
-#define UART_WEIGHTS_INTERVAL_MS 10000   // Веса филамента каждые 10 сек
 #define UART_HEARTBEAT_INTERVAL_MS 30000 // Heartbeat (uptime) каждые 30 сек
 
 /**************************************************
@@ -53,18 +52,18 @@
 #define THERMISTOR_TYPE_5 5 // TDK NTCG104LH104JT1
 
 //! Select thermistor type here
-#define HEATER_UNIT0_THERMISTOR_MODEL THERMISTOR_TYPE_3
-#define HEATER_UNIT1_THERMISTOR_MODEL THERMISTOR_TYPE_3
-#define HEATER_UNIT2_THERMISTOR_MODEL THERMISTOR_TYPE_3
+#define THERM_HEATER_MODEL THERMISTOR_TYPE_3  // T1, нагреватель
+#define THERM_CHAMBER_MODEL THERMISTOR_TYPE_3 // T2, воздух камеры
+#define THERM_BED_MODEL THERMISTOR_TYPE_3     // T3, стол
 
 // Actual resistance of the pull-up resistors
-#define PULLUP_UNIT0 4700.0f
-#define PULLUP_UNIT1 4700.0f
-#define PULLUP_UNIT2 4700.0f
+#define THERM_HEATER_PULLUP 4700.0f
+#define THERM_CHAMBER_PULLUP 4700.0f
+#define THERM_BED_PULLUP 4700.0f
 
 // Resistor wire resistance
-#define INLINE_RESISTOR_UNIT0 0.0f
-#define INLINE_RESISTOR_UNIT1 0.0f
-#define INLINE_RESISTOR_UNIT2 0.0f
+#define THERM_HEATER_INLINE_R 0.0f
+#define THERM_CHAMBER_INLINE_R 0.0f
+#define THERM_BED_INLINE_R 0.0f
 
 #define ALPHA 0.05f // 0.1f

@@ -401,13 +401,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PLA_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 56, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_pla_temp, 35, 55, 1, nullptr, false } },
-    2401, 4
+    2281, 4
   },
   [58] = {
     MENU_PRESET_PLA_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 56, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_pla_time, 0, 600, 5, nullptr, false } },
-    2405, 2
+    2285, 2
   },
   [59] = {
     MENU_PRESET_PLA_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -425,13 +425,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PLA_CF_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 60, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_pla_cf_temp, 35, 55, 1, nullptr, false } },
-    2407, 4
+    2287, 4
   },
   [62] = {
     MENU_PRESET_PLA_CF_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 60, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_pla_cf_time, 0, 600, 5, nullptr, false } },
-    2411, 2
+    2291, 2
   },
   [63] = {
     MENU_PRESET_PLA_CF_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -449,13 +449,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PLA_GF_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 64, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_pla_gf_temp, 35, 55, 1, nullptr, false } },
-    2413, 4
+    2293, 4
   },
   [66] = {
     MENU_PRESET_PLA_GF_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 64, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_pla_gf_time, 0, 600, 5, nullptr, false } },
-    2417, 2
+    2297, 2
   },
   [67] = {
     MENU_PRESET_PLA_GF_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -473,13 +473,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PETG_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 68, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_petg_temp, 50, 70, 1, nullptr, false } },
-    2419, 4
+    2299, 4
   },
   [70] = {
     MENU_PRESET_PETG_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 68, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_petg_time, 0, 600, 5, nullptr, false } },
-    2423, 2
+    2303, 2
   },
   [71] = {
     MENU_PRESET_PETG_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -497,13 +497,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PETG_CF_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 72, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_petg_cf_temp, 55, 75, 1, nullptr, false } },
-    2425, 4
+    2305, 4
   },
   [74] = {
     MENU_PRESET_PETG_CF_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 72, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_petg_cf_time, 0, 600, 5, nullptr, false } },
-    2429, 2
+    2309, 2
   },
   [75] = {
     MENU_PRESET_PETG_CF_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -521,13 +521,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PETG_GF_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 76, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_petg_gf_temp, 50, 70, 1, nullptr, false } },
-    2431, 4
+    2311, 4
   },
   [78] = {
     MENU_PRESET_PETG_GF_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 76, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_petg_gf_time, 0, 600, 5, nullptr, false } },
-    2435, 2
+    2315, 2
   },
   [79] = {
     MENU_PRESET_PETG_GF_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -545,13 +545,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_ABS_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 80, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_abs_temp, 70, 90, 1, nullptr, false } },
-    2437, 4
+    2317, 4
   },
   [82] = {
     MENU_PRESET_ABS_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 80, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_abs_time, 0, 600, 5, nullptr, false } },
-    2441, 2
+    2321, 2
   },
   [83] = {
     MENU_PRESET_ABS_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -569,13 +569,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_ABS_CF_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 84, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_abs_cf_temp, 80, 100, 1, nullptr, false } },
-    2443, 4
+    2323, 4
   },
   [86] = {
     MENU_PRESET_ABS_CF_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 84, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_abs_cf_time, 0, 600, 5, nullptr, false } },
-    2447, 2
+    2327, 2
   },
   [87] = {
     MENU_PRESET_ABS_CF_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -593,13 +593,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_ABS_GF_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 88, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_abs_gf_temp, 80, 100, 1, nullptr, false } },
-    2449, 4
+    2329, 4
   },
   [90] = {
     MENU_PRESET_ABS_GF_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 88, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_abs_gf_time, 0, 600, 5, nullptr, false } },
-    2453, 2
+    2333, 2
   },
   [91] = {
     MENU_PRESET_ABS_GF_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -617,13 +617,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PA_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 92, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_pa_temp, 80, 100, 1, nullptr, false } },
-    2455, 4
+    2335, 4
   },
   [94] = {
     MENU_PRESET_PA_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 92, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_pa_time, 0, 600, 5, nullptr, false } },
-    2459, 2
+    2339, 2
   },
   [95] = {
     MENU_PRESET_PA_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -641,13 +641,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PA_CF_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 96, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_pa_cf_temp, 90, 110, 1, nullptr, false } },
-    2461, 4
+    2341, 4
   },
   [98] = {
     MENU_PRESET_PA_CF_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 96, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_pa_cf_time, 0, 600, 5, nullptr, false } },
-    2465, 2
+    2345, 2
   },
   [99] = {
     MENU_PRESET_PA_CF_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -665,13 +665,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PA_GF_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 100, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_pa_gf_temp, 90, 110, 1, nullptr, false } },
-    2467, 4
+    2347, 4
   },
   [102] = {
     MENU_PRESET_PA_GF_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 100, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_pa_gf_time, 0, 600, 5, nullptr, false } },
-    2471, 2
+    2351, 2
   },
   [103] = {
     MENU_PRESET_PA_GF_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -689,13 +689,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PC_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 104, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_pc_temp, 90, 110, 1, nullptr, false } },
-    2473, 4
+    2353, 4
   },
   [106] = {
     MENU_PRESET_PC_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 104, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_pc_time, 0, 600, 5, nullptr, false } },
-    2477, 2
+    2357, 2
   },
   [107] = {
     MENU_PRESET_PC_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -713,13 +713,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_PC_CF_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 108, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_pc_cf_temp, 90, 110, 1, nullptr, false } },
-    2479, 4
+    2359, 4
   },
   [110] = {
     MENU_PRESET_PC_CF_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 108, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_pc_cf_time, 0, 600, 5, nullptr, false } },
-    2483, 2
+    2363, 2
   },
   [111] = {
     MENU_PRESET_PC_CF_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -737,13 +737,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_MY1_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 112, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_my1_temp, 60, 80, 1, nullptr, false } },
-    2485, 4
+    2365, 4
   },
   [114] = {
     MENU_PRESET_MY1_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 112, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_my1_time, 0, 600, 5, nullptr, false } },
-    2489, 2
+    2369, 2
   },
   [115] = {
     MENU_PRESET_MY1_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -761,13 +761,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_MY2_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 116, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_my2_temp, 70, 90, 1, nullptr, false } },
-    2491, 4
+    2371, 4
   },
   [118] = {
     MENU_PRESET_MY2_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 116, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_my2_time, 0, 600, 5, nullptr, false } },
-    2495, 2
+    2375, 2
   },
   [119] = {
     MENU_PRESET_MY2_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -785,13 +785,13 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PRESET_MY3_TEMP, { "ТЕМПЕРАТУРА", "TEMPERATURE" }, { "°C", "°C" },
     MN_VALUE, 120, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.preset_my3_temp, 80, 100, 1, nullptr, false } },
-    2497, 4
+    2377, 4
   },
   [122] = {
     MENU_PRESET_MY3_TIME, { "ВРЕМЯ", "TIME" }, { "мин", "min" },
     MN_VALUE, 120, -1, 0,
     { { NULL }, { VT_U16, (void*)&menu.preset_my3_time, 0, 600, 5, nullptr, false } },
-    2501, 2
+    2381, 2
   },
   [123] = {
     MENU_PRESET_MY3_START, { "СТАРТ", "START" }, { nullptr, nullptr },
@@ -809,7 +809,7 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_SCALES_COUNT, { "КОЛ-ВО МОДУЛЕЙ", "NUMBER OF MODULES" }, { nullptr, nullptr },
     MN_VALUE, 124, -1, 0,
     { { NULL }, { VT_U8, (void*)&menu.scales_count, 0, 4, 1, scales_count_set, false } },
-    2503, 1
+    2383, 1
   },
   [126] = {
     MENU_TARE, { "ТАРА", "TARE" }, { nullptr, nullptr },
@@ -821,25 +821,25 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_TARE_SPOOL1, { "КАТУШКА 1", "SPOOL 1" }, { "г", "g" },
     MN_VALUE, 126, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.tare_spool1, 0, 2000, 1, nullptr, false } },
-    2504, 4
+    2384, 4
   },
   [128] = {
     MENU_TARE_SPOOL2, { "КАТУШКА 2", "SPOOL 2" }, { "г", "g" },
     MN_VALUE, 126, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.tare_spool2, 0, 2000, 1, nullptr, false } },
-    2508, 4
+    2388, 4
   },
   [129] = {
     MENU_TARE_SPOOL3, { "КАТУШКА 3", "SPOOL 3" }, { "г", "g" },
     MN_VALUE, 126, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.tare_spool3, 0, 2000, 1, nullptr, false } },
-    2512, 4
+    2392, 4
   },
   [130] = {
     MENU_TARE_SPOOL4, { "КАТУШКА 4", "SPOOL 4" }, { "г", "g" },
     MN_VALUE, 126, -1, 0,
     { { NULL }, { VT_F32, (void*)&menu.tare_spool4, 0, 2000, 1, nullptr, false } },
-    2516, 4
+    2396, 4
   },
   [131] = {
     MENU_CALIBRATION, { "КАЛИБРОВКА", "CALIBRATION" }, { nullptr, nullptr },
@@ -1187,7 +1187,7 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_IGNORE_EXTERNAL_CMD, { "ИГНОР КОМАНД", "IGNOR EXT CMD" }, { nullptr, nullptr },
     MN_TOGGLE, 187, -1, 0,
     { { NULL }, { VT_BOOL, (void*)&menu.ign_ext_cmd, 0, 0, 1, nullptr, false } },
-    2745, 1
+    2475, 1
   },
   [189] = {
     MENU_SESSION_COUNT, { "СЧЕТЧИК СЕССИЙ", "SESSION COUNTER" }, { nullptr, nullptr },
@@ -1223,19 +1223,19 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_PORT1_MODE, { "ПОРТ 1", "PORT 1" }, { nullptr, nullptr },
     MN_VALUE, 193, -1, 0,
     { { NULL }, { VT_U8, (void*)&menu.port1_mode, 0, 3, 1, port_mode_set, false } },
-    2764, 1
+    2482, 1
   },
   [195] = {
     MENU_PORT2_MODE, { "ПОРТ 2", "PORT 2" }, { nullptr, nullptr },
     MN_VALUE, 193, -1, 0,
     { { NULL }, { VT_U8, (void*)&menu.port2_mode, 0, 3, 1, port_mode_set, false } },
-    2765, 1
+    2483, 1
   },
   [196] = {
     MENU_PORT3_MODE, { "ПОРТ 3", "PORT 3" }, { nullptr, nullptr },
     MN_VALUE, 193, -1, 0,
     { { NULL }, { VT_U8, (void*)&menu.port3_mode, 0, 3, 1, port_mode_set, false } },
-    2766, 1
+    2484, 1
   },
   [197] = {
     MENU_WS_LOCAL, { "WS ЛОКАЛЬНЫЙ", "WS LOCAL" }, { nullptr, nullptr },
@@ -1247,18 +1247,18 @@ const MenuItem g_menu[MENU__COUNT] = {
     MENU_WS_ENABLED, { "ВКЛ/ВЫКЛ", "ON/OFF" }, { nullptr, nullptr },
     MN_TOGGLE, 197, -1, 0,
     { { NULL }, { VT_BOOL, (void*)&menu.ws_enabled, 0, 0, 1, ws_toggle, false } },
-    2767, 1
+    2485, 1
   },
   [199] = {
     MENU_UNITS_COUNT, { "КОЛ-ВО ЮНИТОВ", "UNITS" }, { nullptr, nullptr },
     MN_VALUE, 186, -1, 0,
     { { NULL }, { VT_U8, (void*)&menu.units_count, 1, 3, 1, units_count_set, false } },
-    2768, 1
+    2486, 1
   },
   [200] = {
     MENU_LANGUAGE, { "ЯЗЫК", "LANGUAGE" }, { nullptr, nullptr },
     MN_VALUE, 186, -1, 0,
     { { NULL }, { VT_U8, (void*)&menu.language, 0, 1, 1, on_language_changed, true } },
-    2769, 1
+    2487, 1
   },
 };

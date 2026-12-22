@@ -1,5 +1,4 @@
 #pragma once
-#include "HX711/HX711.h"
 #include "configuration.h"
 #include <Arduino.h>
 #include <Servo.h>
@@ -465,6 +464,3 @@ private:
 };
 
 extern DryerController gDryer;
-
-extern HX711Multi *hx711MultiPtr;
-#define hx711Multi (*hx711MultiPtr)

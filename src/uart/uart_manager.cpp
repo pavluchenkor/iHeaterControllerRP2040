@@ -131,8 +131,6 @@ extern MenuState menu;
 extern WorkTimeCounter wtc;
 extern DryerController *controllers[NUM_UNITS];
 
-extern HX711Multi *hx711MultiPtr;
-
 static const MenuBinding *findBindingByPtr(const void *ptr) {
   if (!ptr) {
     return nullptr;
@@ -243,18 +241,11 @@ idryer::UartHelloPayload buildHelloPayload(const MenuState &menu, const WorkTime
       // Активный юнит - все capabilities включены
       payload.units[i].capabilities = static_cast<uint16_t>(idryer::UnitCaps::HEATER) | static_cast<uint16_t>(idryer::UnitCaps::FAN) | static_cast<uint16_t>(idryer::UnitCaps::SERVO) | static_cast<uint16_t>(idryer::UnitCaps::RH_AIR_SENSOR) | static_cast<uint16_t>(idryer::UnitCaps::TEMP_AIR_SENSOR) | static_cast<uint16_t>(idryer::UnitCaps::TEMP_HTR_SENSOR);
 
-      // Весы: каждый юнит привязан к одному датчику HX711
-      if (hx711MultiPtr && i < menu.scales_count) {
-        payload.units[i].scales[0] = i; // U0->W0, U1->W1, U2->W2
-        payload.units[i].scales[1] = 0xFF;
-        payload.units[i].scales[2] = 0xFF;
-        payload.units[i].scales[3] = 0xFF;
-      } else {
-        payload.units[i].scales[0] = 0xFF;
-        payload.units[i].scales[1] = 0xFF;
-        payload.units[i].scales[2] = 0xFF;
-        payload.units[i].scales[3] = 0xFF;
-      }
+      // Весов на плате нет
+      payload.units[i].scales[0] = 0xFF;
+      payload.units[i].scales[1] = 0xFF;
+      payload.units[i].scales[2] = 0xFF;
+      payload.units[i].scales[3] = 0xFF;
 
       // RFID: нет RFID ридеров
       payload.units[i].rfid[0] = 0xFF;
@@ -277,12 +268,6 @@ idryer::UartHelloPayload buildHelloPayload(const MenuState &menu, const WorkTime
   }
 
   return payload;
-}
-
-void announceUnitsCount() {
-  if (!hasLink()) return;
-  DEBUG_I("Units count changed -> re-announcing to link (units=%u)", activeUnits());
-  sendHello(menu, wtc, false);
 }
 
 bool sendHello(const MenuState &menu, const WorkTimeCounter &wtc, bool ackRequired) {
@@ -395,53 +380,10 @@ void sendUartHeartbeat() {
   DEBUG_I("Heartbeat sent: %s (uptime=%lu)", success ? "OK" : "FAIL", payload.uptimeSeconds);
 }
 
-void sendUartWeights() {
-  if (!hx711MultiPtr) return;
-
-  idryer::UartWeightsPayload payload{};
-  payload.count = 0;
-
-  for (uint8_t i = 0; i < menu.scales_count && i < 4; i++) {
-    float weight = hx711MultiPtr->getMassMulti(i);
-
-    auto &entry = payload.weights[payload.count];
-    entry.sensorId = i;
-    // Multi-chamber: каждый датчик → свой юнит (W1→U1, W2→U2, ...)
-    // Single-chamber (units_count==1): все датчики → U1, различаются по sensorId
-    entry.unitId = (activeUnits() > 1) ? i : 0;
-    entry.weightGramsC10 = (int16_t)(weight * 10);
-
-    payload.count++;
-  }
-
-  if (payload.count > 0) {
-    bool success = uartBridge.sendWeights(payload);
-    DEBUG_I("Weights sent: %s (count=%u)", success ? "OK" : "FAIL", payload.count);
-  }
-}
-
 bool sendUartClaimStart() {
   bool ok = uartBridge.sendClaimStart(true);
   DEBUG_I("ClaimStart sent: %s", ok ? "OK" : "FAIL");
   return ok;
-}
-
-bool sendRfidEvent(idryer::UartRfidEvent event, uint8_t readerId, const char *tag, uint8_t unitId) {
-  idryer::UartRfidPayload payload{};
-  payload.event = static_cast<uint8_t>(event);
-  payload.readerId = readerId;
-  payload.unitId = unitId;
-
-  if (tag) {
-    strncpy(payload.tag, tag, sizeof(payload.tag) - 1);
-  } else {
-    payload.tag[0] = '\0';
-  }
-
-  bool success = uartBridge.sendRfid(payload);
-  DEBUG_I("RFID event sent: %s (event=%d, reader=%u, unit=%u, tag=%s)", success ? "OK" : "FAIL", (int)event, readerId, unitId, tag ? tag : "");
-
-  return success;
 }
 
 // =============================================================================
@@ -490,7 +432,7 @@ void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::Uart
 
   // Gate: ignore_external_cmd (source-of-truth — menu/NVS, синхронизация на
   // ESP-стороне через UART Status). Блокирует команды-действия (Start, Stop,
-  // WriteRfid, Find, ClearErrors). Whitelist read/diag: GetConfig, ReadRfid,
+  // Find, ClearErrors). Whitelist read/diag: GetConfig,
   // WifiStatus — всегда проходят. ResetFault блокируется (это активное
   // вмешательство в состояние контроллера).
   // Paired OTA Этап 5: ota_rp::isCommitInProgress() добавлен в gate — окно
@@ -503,7 +445,7 @@ void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::Uart
   // гейтятся флагом. OTA-commit гейт остаётся для всех (безопасность важнее).
   const bool localBypass = (header.flags & idryer::UART_FLAG_LOCAL) != 0;
   if ((menu.ign_ext_cmd && !localBypass) || ota_rp::isCommitInProgress()) {
-    const bool isReadOnly = payload.command == idryer::UartCmdCode::GetConfig || payload.command == idryer::UartCmdCode::ReadRfid || payload.command == idryer::UartCmdCode::WifiStatus;
+    const bool isReadOnly = payload.command == idryer::UartCmdCode::GetConfig || payload.command == idryer::UartCmdCode::WifiStatus;
     if (!isReadOnly) {
       DEBUG_W("[GATE] rejected cmd=%d (ignore_external_cmd=true)", payload.command);
       uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::ExternalCmdIgnored);
@@ -564,19 +506,7 @@ void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::Uart
     uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::None);
     break;
 
-  case idryer::UartCmdCode::WriteRfid: {
-    // Sync-фикс: staging должен быть armed ДО того, как парсер UART разберёт
-    // уже поступившие в буфер фрагменты. Enqueue в main loop создаёт окно,
-    // в котором frag1 отбрасывается с "staging not armed". Армируем синхронно.
-    extern bool rfidArmWriteStagingByUnit(uint8_t unitId, uint32_t expectedSize, uint32_t verifyCode);
-    bool armed = rfidArmWriteStagingByUnit(unitId, payload.arg0, payload.arg1);
-    DEBUG_I("[UART] WriteRfid sync-arm unit=%u size=%u verify=%u armed=%s", unitId, (unsigned)payload.arg0, (unsigned)payload.arg1, armed ? "OK" : "FAIL");
-    uartBridge.sendCommandAck(header.sequence, armed ? idryer::UartErrCode::None : idryer::UartErrCode::InvalidPayload);
-    break;
-  }
-
   case idryer::UartCmdCode::Find:
-  case idryer::UartCmdCode::ReadRfid:
   case idryer::UartCmdCode::ResetFault:
   case idryer::UartCmdCode::ClearErrors:
     // Команды обрабатываются в main loop

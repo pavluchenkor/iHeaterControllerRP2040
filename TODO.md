@@ -2,14 +2,100 @@
 
 English is the main version. Russian: [TODO.ru.md](TODO.ru.md).
 
-## Open
+The menu is defined in `src/menu/menu_v2.yaml`. The behavior below follows that menu.
 
-- Set the GPIO map of the iHeater board.
-- Remove the RFID, HX711 scales, display, encoder and unit hotplug code.
-- Create the iHeater menu: `src/menu/generator/gen_menu_v2.py` with `--num-units 1` and a new `--magic` value.
-- Add the bed thermistor and the bed temperature trigger.
+## 1. Hardware
+
+Do this before any code change. Defects of the board must not look like firmware bugs.
+
+1. Check the thermistor models and the pull-up values in `src/configuration.h` against the board.
+2. Flash the hardware test: `pio run -e hw_test -t upload`, then `pio device monitor -e hw_test`.
+3. Check each node with the test commands (`h` shows the list):
+   - `t`: T1, T2 and T3 show the room temperature, no open or short.
+   - `sht`, `i2c`: SHT31 at `0x44`, if it is installed.
+   - `servo`: the flap moves between the angles.
+   - `fan on`, `fan off`: the fan starts and stops.
+   - `heater`: T1 rises. The test stops the heater at 80 °C on T1.
+   - `led`: the strip shows red, green, blue, white.
+4. Record the results and the found defects in this file.
+
+## 2. Menu code
+
+- Generate the menu code: `python3 src/menu/generator/gen_menu_v2.py src/menu/menu_v2.yaml --out src/menu --num-units 1 --magic 0x48545231`.
+- Remove the code that reads the old menu fields: storage, profile, presets, servo timers, units count, controller choice.
+- Write the menu callbacks: `stop_all`, `start_heating`, `finish_heating_smooth`, `start_drying`, `flap_set`.
+- Block the writes to `heat_session_count` and `heat_hours` from the menu and from UART. Only the firmware writes them.
+
+## 3. Modes
+
+States: IDLE, HEATING, DRYING, COOLING, ERROR.
+
+| Event | Transition |
+|---|---|
+| HEATING START | any state except ERROR → HEATING |
+| DRYING START | any state except ERROR → DRYING |
+| STOP | any state except ERROR → IDLE, no cooling |
+| Heating time expired (`heat_time` > 0) | HEATING → COOLING if `cool_enabled`, else IDLE |
+| Bed rises above `bed_trig_on_temp` | IDLE → HEATING |
+| Bed falls below `bed_trig_off_temp` | HEATING → COOLING if `cool_enabled`, else IDLE |
+| FINISH SMOOTH | HEATING → COOLING, also when `cool_enabled` is off |
+| Cooling reached `cool_end_temp` | COOLING → IDLE |
+| Drying time expired | DRYING → IDLE |
+| Thermistor open or short | any state → ERROR, heater off |
+| Errors cleared | ERROR → IDLE |
+
+- `heat_time` = 0: heating runs until STOP or the bed trigger.
+- The controller reads the target from `heat_temp` or `dry_temp` on each tick. A change from the menu, the app or the link applies at once.
+- The bed trigger reacts to the crossing of a threshold, not to the level. A manual start with a cold bed does not stop at once.
+- COOLING: the target falls in a straight line from `heat_temp` to `cool_end_temp` in `cool_time` minutes.
+- The minimum air target is 35 °C (`src/controller/control.cpp`, menu `min: 35`).
+
+## 4. Sensors and errors
+
+- T1 heater and T2 air: open or short is CRITICAL, as now.
+- T3 bed: open or short is an error and a stop only when `bed_trig_enabled` is on.
+- SHT31: optional. Select its use.
+- Air quality sensor: select the sensor model. Then set the units and the ranges of `aq_on_threshold` and `aq_off_threshold`.
+
+## 5. Flap
+
+- `flap_open` moves the servo to `servo_open_angle` or `servo_closed_angle`. After a reboot the flap is closed.
+- `aq_smart_mode` on: the air quality sensor controls the flap. The firmware ignores manual changes, and `flap_open` shows the actual position.
+- `aq_smart_mode` on: open above `aq_on_threshold`, close below `aq_off_threshold`, keep open for at least `aq_min_filter_time` minutes.
+
+## 6. LED strip
+
+- `led_count` from the menu, applied without a reboot.
+- The strip is always on. `led_indication` off: white at `led_brightness`.
+- `led_indication` on, priority from high to low:
+
+| State | Color and effect |
+|---|---|
+| Error | red, blink |
+| Dirty air | purple, breath |
+| Cooling | yellow, brightness falls to the end of cooling |
+| Heating to target | red, breath |
+| Target reached | red, steady |
+| Idle | white |
+
+- Use the standard effects of the LED library from the storage lighting projects. Check the effect set first.
+- Current limiter: estimate the strip current from the colors and lower the brightness above the budget. Budget about 750 mA, about 400 mA while the servo moves, then restore the brightness smoothly. Put the budgets in `src/configuration.h`.
+- Check the servo model and its stall current. The 350 mA value is an estimate.
+
+## 7. Notification and counters
+
+- At each start of HEATING and DRYING, send a WARNING event: "Turn on the bed at <T> °C". Check how the portal turns events into push messages. A new event type needs a change of `mqtt_contract.yaml` in `idryer-core`.
+- `heat_session_count`: +1 at each entry to HEATING, DRYING or COOLING.
+- `heat_hours`: hours while any of these modes is active.
+
+## 8. Link, portal, app
+
 - Select the device type and the OTA product ID. This needs a change of `mqtt_contract.yaml` in `idryer-core`.
-- Build iDryer Link with the iHeater menu and `version.h`. Link compares its major version with the controller major version.
-- Add iHeater OTA support to the portal and to flasher-portal.
-- Replace the `lib/idryer-core` symlink with a git submodule before publication.
-- Bug: a change of the target temperature from the app does not apply to a running mode. The `commands/set` path in `src/uart/uart_manager.cpp` writes only to `menu.dry_temp[]` and does not change the controller target.
+- Build iDryer Link for iHeater with this menu and `version.h`. Link compares its major version with the controller major version.
+- Add iHeater to the portal and the app: modes, menu, OTA, flasher-portal.
+- Printer integration through the link: the printer sends the chamber temperature to `heat_temp`.
+
+## 9. Publication
+
+- Replace the `lib/idryer-core` symlink with a git submodule.
+- Rewrite the initial commit `e37ad32`. It still contains the RFID PDF files (18 MB).

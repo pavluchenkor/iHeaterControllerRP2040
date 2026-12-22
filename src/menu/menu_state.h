@@ -5,7 +5,7 @@
 #include "menu_ids.h"
 
 #ifndef NUM_UNITS
-#define NUM_UNITS 3
+#define NUM_UNITS 1
 #endif
 
 class MenuState {

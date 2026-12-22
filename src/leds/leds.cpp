@@ -7,7 +7,6 @@
 #include "controller/control.h"
 #include "hardware/hardware.h"
 #include "menu/menu_state.h"
-#include "service_screen/service_screen_state.h"
 
 static Adafruit_NeoPixel strip(4, NEOPIXEL, NEO_GRB + NEO_KHZ800);
 

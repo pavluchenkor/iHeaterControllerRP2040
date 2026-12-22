@@ -1,15 +1,12 @@
 #include "../version.h"
-#include "HX711/HX711.h"
 #include "claiming/claiming.h"
 #include "configuration.h"
 #include "controller/control.h"
 #include "hardware/hardware.h"
-#include "hardware/unit_hotplug.h"
 #include "leds/leds.h"
 #include "menu_eeprom.h"
 #include "menu_eeprom_io.h"
 #include "menu_state.h"
-#include "service_screen/service_screen_state.h"
 #include "uart/uart_manager.h"
 #include <Arduino.h>
 
@@ -17,9 +14,6 @@
 #define LOG_LEVEL LOG_LEVEL_TRACE
 #define LOG_TAG "MENU_CB"
 #include "debug_log.h"
-
-extern uint8_t gscr_active_unit;
-extern ScreenState gscr_units[NUM_UNITS];
 
 extern MenuState menu;
 extern DryerController *controllers[NUM_UNITS];
@@ -140,7 +134,7 @@ void start_profile(void) {
 void set_active_controller() { menu.number_controller = menu.number_controller > menu.units_count - 1 ? menu.units_count - 1 : menu.number_controller; }
 
 void units_count_set(void *ctx) {
-  const uint8_t MAX_UNITS_HW = calcMaxUnits();
+  const uint8_t MAX_UNITS_HW = NUM_UNITS;
 
   // Ограничиваем значение по аппаратной конфигурации
   if (menu.units_count > MAX_UNITS_HW) {
@@ -150,71 +144,11 @@ void units_count_set(void *ctx) {
     ee_store_field(EE_OFF_UNITS_COUNT, menu.units_count);
   }
 
-  const uint8_t active = activeUnits();
-
-  if (menu.units_count > active) {
-    // Камеру добавляют. Железо поднимаем не здесь: unit_hotplug дождётся
-    // датчика и сам увеличит число активных камер, а если модуля нет —
-    // откатит menu.units_count обратно. Пока идёт поиск, опрос по-прежнему
-    // ходит по старому числу и на шину за новой камерой не лезет.
-    unitHotplugRequest(menu.units_count, active, millis());
-  } else if (menu.units_count < active) {
-    // Камеру убирают. Работающую гасить из меню не даём — иначе пользователь
-    // молча оборвёт чужую сушку, крутя соседний пункт.
-    bool busy = false;
-    for (uint8_t u = menu.units_count; u < active && u < NUM_UNITS; ++u) {
-      const DryerController *c = get_controller(u);
-      if (c && c->mode() != DryerMode::Idle) busy = true;
-    }
-    if (busy) {
-      DEBUG_W("[units_count_set] Юнит занят, уменьшение отклонено");
-      menu.units_count = active;
-      ee_store_field(EE_OFF_UNITS_COUNT, menu.units_count);
-    } else {
-      for (uint8_t u = menu.units_count; u < active && u < NUM_UNITS; ++u) shutDownUnit(u);
-      setActiveUnits(menu.units_count);
-      announceUnitsCount(); // портал берёт состав камер только из Hello
-    }
-  }
-
   // Корректируем активный контроллер если он вышел за пределы
   if (menu.number_controller >= menu.units_count) {
     menu.number_controller = menu.units_count - 1;
     DEBUG_I("[units_count_set] Скорректирован number_controller -> %u", menu.number_controller);
   }
-}
-
-// Режим порта пришёл извне — с тача или из портала. В LCD-меню недопустимые
-// режимы просто не даются энкодером, а на пути по UART проверки не было вовсе:
-// записывалась и сохранялась любая комбинация. Проверяем здесь, чтобы правило
-// было одно для всех источников.
-//
-// Откатываем к снимку портов: смена портов вступает в силу только после
-// перезагрузки, поэтому снимок и есть то, что реально работает сейчас.
-void port_mode_set(void *ctx) {
-  uint8_t port = 0;
-  uint16_t ee = 0;
-  if (ctx == (void *)&menu.port1_mode) {
-    port = 1;
-    ee = EE_OFF_PORT1_MODE;
-  } else if (ctx == (void *)&menu.port2_mode) {
-    port = 2;
-    ee = EE_OFF_PORT2_MODE;
-  } else if (ctx == (void *)&menu.port3_mode) {
-    port = 3;
-    ee = EE_OFF_PORT3_MODE;
-  } else {
-    return;
-  }
-
-  uint8_t *val = (uint8_t *)ctx;
-  if (isPortModeValid(port, (PortMode)*val)) return;
-
-  const uint8_t snap = portModeSnapshot(port);
-  DEBUG_W("[port_mode_set] Порт %u: режим %s недопустим, возвращаю %s", port,
-          portModeToString((PortMode)*val), portModeToString((PortMode)snap));
-  *val = snap;
-  ee_store_field(ee, *val);
 }
 
 void start_storage(void) {
@@ -367,35 +301,6 @@ void pid_recalc_gain_chamber(void *arg) {
     for (uint8_t u = 0; u < NUM_UNITS; ++u)
       if (controllers[u]) controllers[u]->updateAirGain(menu.pid_gain_chamber[u]);
   }
-}
-
-void calib_kg_1() {
-  if (hx711MultiPtr) hx711Multi.offsetSetupMulti(0);
-}
-void calib_kg_2() {
-  if (hx711MultiPtr) hx711Multi.offsetSetupMulti(1);
-}
-void calib_kg_3() {
-  if (hx711MultiPtr) hx711Multi.offsetSetupMulti(2);
-}
-void calib_kg_4() {
-  if (hx711MultiPtr) hx711Multi.offsetSetupMulti(3);
-}
-
-void calib_zero1() {
-  if (hx711MultiPtr) hx711Multi.zeroSetupMulti(0);
-}
-void calib_zero2() {
-  if (hx711MultiPtr) hx711Multi.zeroSetupMulti(1);
-}
-void calib_zero3() {
-  if (hx711MultiPtr) hx711Multi.zeroSetupMulti(2);
-}
-void calib_zero4() {
-  if (hx711MultiPtr) hx711Multi.zeroSetupMulti(3);
-}
-void scales_count_set() {
-  if (hx711MultiPtr) hx711Multi.setNumSensors(menu.scales_count);
 }
 
 // =============================================================================

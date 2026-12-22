@@ -90,20 +90,6 @@ idryer::UartHelloPayload buildHelloPayload(const MenuState &menu, const WorkTime
  */
 bool sendHello(const MenuState &menu, const WorkTimeCounter &wtc, bool ackRequired = false);
 
-/**
- * @brief Переобъявить состав камер линку после изменения их количества.
- *
- * Портал узнаёт число камер только из Hello: линк на него отвечает
- * setUnitsCount() + publishInfoNow(), а бэкенд берёт units[] из топика info и
- * пишет в Device.unitsCount. Пока это поле не обновилось, новой камеры в
- * портале не существует. Раньше Hello уходил только на старте, поэтому
- * горячее подключение камеры до портала не доходило.
- *
- * Вызывать после того, как железо камеры реально поднято (или погашено), а не
- * в момент правки значения в меню.
- */
-void announceUnitsCount();
-
 // =============================================================================
 // ОТПРАВКА ДАННЫХ
 // =============================================================================
@@ -124,23 +110,10 @@ void sendUartStatus();
 void sendUartHeartbeat();
 
 /**
- * @brief Отправляет данные весов (weight data)
- */
-void sendUartWeights();
-
-/**
  * @brief Отправляет ClaimStart (инициация claiming процесса)
  */
 bool sendUartClaimStart();
 
-/**
- * @brief Отправляет RFID событие
- * @param event Тип события (TagDetected/TagRemoved)
- * @param readerId ID ридера (0-3)
- * @param tag HEX ID метки
- * @param unitId ID юнита (0-3)
- */
-bool sendRfidEvent(idryer::UartRfidEvent event, uint8_t readerId, const char *tag, uint8_t unitId);
 
 // =============================================================================
 // ОБРАБОТЧИКИ ВХОДЯЩИХ СООБЩЕНИЙ

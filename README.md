@@ -9,8 +9,8 @@ Russian version: [README.ru.md](README.ru.md).
 ## Hardware
 
 - MCU: RP2040.
-- Thermistors: 3 — heater, chamber air, print bed (bed temperature trigger).
-- Temperature and humidity sensor: SHT31, I2C address `0x44`.
+- Thermistors: 3 — heater (T1), chamber air (T2), print bed (T3, bed temperature trigger).
+- Temperature and humidity sensor: SHT31, I2C address `0x44`. The sensor is optional.
 - RGB LED strip output.
 - Servo output: damper or filter.
 - UART connection to the iDryer Link Wi-Fi module.
@@ -25,6 +25,24 @@ pio run -t upload
 ```
 
 The build copies the firmware to `firmware/firmware_v<version>.uf2`.
+
+The pin map is in `src/hardware/pins.h`.
+
+## Hardware test
+
+The `hw_test` firmware tests the board: thermistors, SHT31, heater, fan, servo and LED strip.
+
+1. Upload the test firmware:
+   ```bash
+   pio run -e hw_test -t upload
+   ```
+2. Open the serial monitor:
+   ```bash
+   pio device monitor -e hw_test
+   ```
+3. Type `h` and press Enter to see the commands.
+
+The test turns on the heater for a limited time. The heater stops at 80 °C on the heater thermistor T1.
 
 ## Dependencies
 
