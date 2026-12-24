@@ -258,6 +258,7 @@ private:
   bool printerSource_ = false;     // текущий нагрев начал принтер
   bool linkRestarted_ = false;     // link перезагрузился и ещё не подтвердил нагрев
   uint32_t linkUptimeS_ = 0;
+  uint32_t linkUptimeMs_ = 0;      // когда получен linkUptimeS_
   uint32_t linkAliveMs_ = 0;       // последнее подтверждение для нагрева от принтера
   float coolFromC_ = 0.0f;         // охлаждение: начальная цель
   float coolToC_ = 0.0f;           // охлаждение: конечная цель

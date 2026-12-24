@@ -168,6 +168,8 @@ void DryerController::setServoLimits(uint8_t angleClosed, uint8_t angleOpen) {
 
 // Минимум цели воздуха; совпадает с min в menu_v2.yaml.
 static constexpr float AIR_TARGET_MIN_C = 35.0f;
+// Допуск на задержку heartbeat при поиске перезагрузки link.
+static constexpr uint32_t LINK_UPTIME_SLACK_S = 3;
 // Гистерезис взвода триггера по столу.
 static constexpr float BED_TRIG_HYST_C = 5.0f;
 // Сколько заслонка стоит на угле, который пользователь подбирает в меню.
@@ -236,7 +238,7 @@ bool DryerController::startDrying(float tempC, uint16_t minutes) {
 }
 
 bool DryerController::startPrinterHeating(float tempC) {
-  if (mode_ == DryerMode::Error || !(tempC > 0.0f)) return false;
+  if (mode_ == DryerMode::Error || mode_ == DryerMode::PidAutoTune || !(tempC > 0.0f)) return false;
   linkRestarted_ = false;
   linkAliveMs_ = millis();
   beginMode_(DryerMode::Heating, tempC, 0, true);
@@ -251,9 +253,14 @@ void DryerController::finishPrinterHeating(bool smooth) {
 void DryerController::noteLinkAlive(uint32_t linkUptimeS) {
   // После перезагрузки link не помнит, что печать шла: одного heartbeat мало,
   // нужна новая команда принтера.
-  if (linkUptimeS < linkUptimeS_) linkRestarted_ = true;
+  // Перезагрузка видна по uptime: он вырос меньше, чем прошло времени здесь.
+  const uint32_t nowMs = millis();
+  const uint32_t passedS = (nowMs - linkUptimeMs_) / 1000UL;
+  const bool known = linkUptimeMs_ != 0; // с первым heartbeat сравнивать не с чем
+  if (known && (linkUptimeS < linkUptimeS_ || linkUptimeS - linkUptimeS_ + LINK_UPTIME_SLACK_S < passedS)) linkRestarted_ = true;
   linkUptimeS_ = linkUptimeS;
-  if (!linkRestarted_) linkAliveMs_ = millis();
+  linkUptimeMs_ = nowMs;
+  if (!linkRestarted_) linkAliveMs_ = nowMs;
 }
 
 bool DryerController::finishHeatingSmooth() {
