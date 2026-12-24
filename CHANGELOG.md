@@ -6,4 +6,4 @@ Notable changes to the iHeater Controller RP2040 firmware. Russian version: [CHA
 
 ### Added
 
-- Initial firmware, based on the iDryer Controller V2 firmware (`c85024f`).
+- Initial firmware, based on the iDryer Controller V2 firmware (`c85024f`). Board: iHeater r2.0 (RP2040).

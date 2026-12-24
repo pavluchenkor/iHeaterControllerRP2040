@@ -2,12 +2,15 @@
 
 Firmware for the iHeater active chamber heater controller on RP2040. The controller keeps the set air temperature in the printer chamber.
 
+**This firmware is only for the iHeater r2.0 board (RP2040 MCU). Do not upload it to iHeater rev 1.x boards: they have an STM32 MCU and use different firmware.**
+
 Russian version: [README.ru.md](README.ru.md).
 
 > **Status:** in development. Do not use this firmware on a printer yet.
 
 ## Hardware
 
+- Board: iHeater r2.0, `iheater-r2.0` in the firmware.
 - MCU: RP2040.
 - Thermistors: 3 — heater (T1), chamber air (T2), print bed (T3, bed temperature trigger).
 - Temperature and humidity sensor: SHT31, I2C address `0x44`. The sensor is optional.

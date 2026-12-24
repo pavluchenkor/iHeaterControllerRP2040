@@ -1,3 +1,5 @@
+// Прошивка контроллера нагревателя камеры. Плата: iHeater r2.0 (RP2040).
+
 #include "configuration.h"
 #include "controller/control.h"
 #include "error/error_bus.h"
