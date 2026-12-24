@@ -65,7 +65,7 @@ const MenuItem g_menu[MENU__COUNT] = {
     -1, 0
   },
   [6] = {
-    MENU_HEAT_FINISH_SMOOTH, { "ЗАВЕРШИТЬ ПЛАВНО", "FINISH SMOOTH" }, { nullptr, nullptr },
+    MENU_HEAT_FINISH_SMOOTH, { "КОНТРОЛИРУЕМОЕ ОХЛАЖДЕНИЕ", "CONTROLLED COOLING" }, { nullptr, nullptr },
     MN_ACTION, 2, -1, 0,
     { { finish_heating_smooth }, { VT_F32, NULL, 0, 0, 0, NULL, false } },
     -1, 0
@@ -163,13 +163,13 @@ const MenuItem g_menu[MENU__COUNT] = {
   [22] = {
     MENU_AQ_ON_THRESHOLD, { "ПОРОГ ВКЛ", "THRESHOLD ON" }, { nullptr, nullptr },
     MN_VALUE, 20, -1, 0,
-    { { NULL }, { VT_U16, (void*)&menu.aq_on_threshold, 0, 1000, 1, nullptr, false } },
+    { { NULL }, { VT_U16, (void*)&menu.aq_on_threshold, 0, 500, 1, nullptr, false } },
     2235, 2
   },
   [23] = {
     MENU_AQ_OFF_THRESHOLD, { "ПОРОГ ВЫКЛ", "THRESHOLD OFF" }, { nullptr, nullptr },
     MN_VALUE, 20, -1, 0,
-    { { NULL }, { VT_U16, (void*)&menu.aq_off_threshold, 0, 1000, 1, nullptr, false } },
+    { { NULL }, { VT_U16, (void*)&menu.aq_off_threshold, 0, 500, 1, nullptr, false } },
     2237, 2
   },
   [24] = {
@@ -485,7 +485,7 @@ const MenuItem g_menu[MENU__COUNT] = {
     2287, 1
   },
   [76] = {
-    MENU_SMOOTH_COOL, { "ПЛАВНОЕ ОХЛАЖДЕНИЕ", "SMOOTH COOLING" }, { nullptr, nullptr },
+    MENU_SMOOTH_COOL, { "КОНТРОЛИРУЕМОЕ ОХЛАЖДЕНИЕ", "CONTROLLED COOLING" }, { nullptr, nullptr },
     MN_SUBMENU, 11, 77, 3,
     { { NULL }, { VT_F32, NULL, 0, 0, 0, NULL, false } },
     -1, 0

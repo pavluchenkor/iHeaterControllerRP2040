@@ -39,8 +39,8 @@ Results 2026-12-22, board without peripherals, only thermistors connected:
 
 - [x] Implemented in `src/controller/control.cpp` and tested in a simulation on a computer.
 - [x] Tested on the board: heating, target change during heating, bed trigger, T3 short → ERROR, error reset with a hot bed.
-- [x] Smooth cooling tested on the board: 53.9 → 35 °C in 30 minutes, deviation from −0.5 to +0.9 °C, the heater switched off at the end.
-- [x] End of heating by time is checked on the board: 2 minutes after the target is reached, then idle or smooth cooling.
+- [x] Controlled cooling tested on the board: 53.9 → 35 °C in 30 minutes, deviation from −0.5 to +0.9 °C, the heater switched off at the end.
+- [x] End of heating by time is checked on the board: 2 minutes after the target is reached, then idle or controlled cooling.
 - [x] Drying: checked the same way as heating, by the timer. The heating and timer code is shared.
 - [ ] Test on the board: PID autotune (when the chamber is ready).
 - A change between heating modes does not reset the PID. The PID is reset only at a start from the heater-off state.
@@ -55,7 +55,7 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 | Heating time expired (`heat_time` > 0) | HEATING → COOLING if `cool_enabled`, else IDLE |
 | Bed rises above `bed_trig_on_temp` | IDLE → HEATING |
 | Bed falls below `bed_trig_off_temp` | HEATING → COOLING if `cool_enabled`, else IDLE |
-| FINISH SMOOTH | HEATING → COOLING, also when `cool_enabled` is off |
+| CONTROLLED COOLING (button) | HEATING → COOLING, also when `cool_enabled` is off |
 | Cooling reached `cool_end_temp` | COOLING → IDLE |
 | Drying time expired | DRYING → IDLE |
 | Thermistor open or short | any state → ERROR, heater off |
@@ -113,14 +113,32 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 
 ## 8. Link, portal, app
 
-- Add a profile with the `heater` type and a cooling mode to `mqtt_contract.yaml`. Product IDs: `iheater_controller` (controller), `iheater_controller_link` (link).
+- [x] `mqtt_contract.yaml` has the `heater` profile, the `RAMP_DOWN` mode, the `voc` sensor (SGP40) and the `PRINTER` flag. Product IDs: `iheater_controller` (controller), `iheater_controller_link` (link).
+- [ ] Send the `RampDown` mode in Status instead of `Heating`, accept the Start command with the `RampDown` mode.
+- [ ] SGP40 (I2C 0x59, the sensor is ordered): driver, `AirQuality` UART message (0x15).
+- [ ] Portal: database migration with the `RAMP_DOWN` status, before the release of the firmware that sends it.
+- [ ] Portal and app: names of the `RAMP_DOWN` mode. The status shows the full name with temperatures: "Controlled cooling: 65 → 40 °C". Hint: "The chamber cools down slowly. The heater turns on at times to keep the part from warping."
+
+| | Section and status | Button |
+|---|---|---|
+| RU | Контролируемое охлаждение | Охладить плавно |
+| EN | Controlled cooling | Cool down slowly |
+| DE | Kontrollierte Kühlung | Kontrolliert kühlen |
+| FR | Refroidissement contrôlé | Refroidir progressivement |
+| ES | Enfriamiento controlado | Enfriar gradualmente |
+| PT | Arrefecimento controlado | Arrefecer gradualmente |
+| PT-BR | Resfriamento controlado | Resfriar gradualmente |
+| CS | Řízené chlazení | Řízeně chladit |
+| JA | 制御冷却 | 制御冷却を開始 |
+| ZH | 受控冷却 | 开始受控冷却 |
+
 - Send the `Heater` type in Hello. The firmware sends `Dryer` now.
 - Build iDryer Link for iHeater with this menu and `version.h`. Link compares its major version with the controller major version.
 - Add iHeater to the portal and the app: modes, menu, OTA, flasher-portal.
 - Heating from the printer. The link makes the decision (see the `idryer-link` TODO). The controller does this:
   - The printer temperature applies to the current heating only. `heat_temp` does not change.
   - While the printer controls the heating, the bed trigger does not operate.
-  - The link connection is lost → heat for `printer_wait_min` more minutes. Then start smooth cooling if it is enabled, or stop.
+  - The link connection is lost → heat for `printer_wait_min` more minutes. Then start controlled cooling if it is enabled, or stop.
   - Manual heating continues when the connection is lost.
   - STOP is effective until the next print.
 

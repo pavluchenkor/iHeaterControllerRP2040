@@ -7,7 +7,7 @@
 
 #define MENU_META_COUNT 113
 #define MENU_LANG_COUNT 2
-#define MENU_SERIALIZED_MAX_SIZE 15316
+#define MENU_SERIALIZED_MAX_SIZE 15353
 
 typedef enum {
     META_SUBMENU = 0,
@@ -73,7 +73,7 @@ static const MenuMeta g_menu_meta[MENU_META_COUNT] = {
       META_ACTION, 2, -1, 0,
       META_VT_F32, 0.0f, 0.0f, 0.0f, META_SCOPE_PER_UNIT, nullptr },
     // [6] heat_finish_smooth
-    { 6, { "ЗАВЕРШИТЬ ПЛАВНО", "FINISH SMOOTH" }, { nullptr, nullptr },
+    { 6, { "КОНТРОЛИРУЕМОЕ ОХЛАЖДЕНИЕ", "CONTROLLED COOLING" }, { nullptr, nullptr },
       META_ACTION, 2, -1, 0,
       META_VT_F32, 0.0f, 0.0f, 0.0f, META_SCOPE_PER_UNIT, nullptr },
     // [7] drying
@@ -139,11 +139,11 @@ static const MenuMeta g_menu_meta[MENU_META_COUNT] = {
     // [22] aq_on_threshold
     { 22, { "ПОРОГ ВКЛ", "THRESHOLD ON" }, { nullptr, nullptr },
       META_VALUE, 20, -1, 0,
-      META_VT_U16, 0.0f, 1000.0f, 1.0f, META_SCOPE_GLOBAL, nullptr },
+      META_VT_U16, 0.0f, 500.0f, 1.0f, META_SCOPE_GLOBAL, nullptr },
     // [23] aq_off_threshold
     { 23, { "ПОРОГ ВЫКЛ", "THRESHOLD OFF" }, { nullptr, nullptr },
       META_VALUE, 20, -1, 0,
-      META_VT_U16, 0.0f, 1000.0f, 1.0f, META_SCOPE_GLOBAL, nullptr },
+      META_VT_U16, 0.0f, 500.0f, 1.0f, META_SCOPE_GLOBAL, nullptr },
     // [24] aq_min_filter_time
     { 24, { "МИН. ФИЛЬТРАЦИЯ", "MIN FILTER TIME" }, { "мин", "min" },
       META_VALUE, 20, -1, 0,
@@ -353,7 +353,7 @@ static const MenuMeta g_menu_meta[MENU_META_COUNT] = {
       META_VALUE, 32, -1, 0,
       META_VT_U8, 0.0f, 80.0f, 1.0f, META_SCOPE_GLOBAL, nullptr },
     // [76] smooth_cool
-    { 76, { "ПЛАВНОЕ ОХЛАЖДЕНИЕ", "SMOOTH COOLING" }, { nullptr, nullptr },
+    { 76, { "КОНТРОЛИРУЕМОЕ ОХЛАЖДЕНИЕ", "CONTROLLED COOLING" }, { nullptr, nullptr },
       META_SUBMENU, 11, 77, 3,
       META_VT_F32, 0.0f, 0.0f, 0.0f, META_SCOPE_PER_UNIT, nullptr },
     // [77] cool_enabled

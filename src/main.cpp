@@ -176,7 +176,7 @@ static void printDebugHelp() {
   } kCommands[] = {
       {"heat", {"включить подогрев камеры", "start chamber heating"}},
       {"dry", {"включить сушку", "start drying"}},
-      {"cool", {"закончить подогрев плавным охлаждением", "finish heating with smooth cooling"}},
+      {"cool", {"начать контролируемое охлаждение", "start controlled cooling"}},
       {"stop", {"выключить нагрев сразу", "stop heating at once"}},
       {"status", {"режим, цель, температуры, мощность, таймер", "mode, target, temperatures, power, timer"}},
       {"errclear", {"сбросить ошибки и аварию", "clear errors and the fault"}},
