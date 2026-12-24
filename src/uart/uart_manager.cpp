@@ -25,9 +25,9 @@
 #include <pico/unique_id.h>
 
 // HW-идентификатор контроллера. Задаётся при сборке через build_flags
-// (-DHW_CTRL=\"iheater-rev2\"). Fallback — для сборок без флага. char[16] в Hello.
+// (-DHW_CTRL=\"iheater-r2.0\"). Fallback — для сборок без флага. char[16] в Hello.
 #ifndef HW_CTRL
-#define HW_CTRL "iheater-rev2"
+#define HW_CTRL "iheater-r2.0"
 #endif
 
 // =============================================================================
