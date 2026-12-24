@@ -8,6 +8,15 @@ Russian version: [README.ru.md](README.ru.md).
 
 > **Status:** in development. Do not use this firmware on a printer yet.
 
+## Control methods
+
+The same board operates with one of two firmwares:
+
+| Method | What controls the heater | Instructions |
+|---|---|---|
+| Standalone firmware | The board. The menu, portal and app operate through the iDryer Link module | This README |
+| Klipper | The Klipper host, the board is a separate MCU | [klipper/](klipper/README.md) |
+
 ## Hardware
 
 - Board: iHeater r2.0, `iheater-r2.0` in the firmware.
