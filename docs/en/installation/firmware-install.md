@@ -11,8 +11,9 @@ Build the firmware with [PlatformIO](https://platformio.org/) and upload it thro
    ```bash
    pio run
    ```
-3. Put the board in BOOTSEL mode and connect it to the computer with a USB cable. The `RPI-RP2` drive appears.
-4. Copy `firmware/firmware_v<version>.uf2` to the drive. The board restarts.
+3. Set the [5 V power jumper](../hardware/wiring.md#5-v-power-jumper) to USB.
+4. Hold the `BOOT` button and connect the board to the computer with a USB cable. The `RPI-RP2` drive appears.
+5. Copy `firmware/firmware_v<version>.uf2` to the drive. The board restarts.
 
 ## Update
 
