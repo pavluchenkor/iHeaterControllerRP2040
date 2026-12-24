@@ -39,7 +39,8 @@ Results 2026-12-22, board without peripherals, only thermistors connected:
 
 - [x] Implemented in `src/controller/control.cpp` and tested in a simulation on a computer.
 - [x] Tested on the board: heating, target change during heating, bed trigger, T3 short → ERROR, error reset with a hot bed.
-- [ ] Test on the board: cooling without a temperature drop, time, drying, PID autotune.
+- [x] Smooth cooling tested on the board: 53.9 → 35 °C in 30 minutes, deviation from −0.5 to +0.9 °C, the heater switched off at the end.
+- [ ] Test on the board: end of heating by time, drying, PID autotune.
 - A change between heating modes does not reset the PID. The PID is reset only at a start from the heater-off state.
 
 States: IDLE, HEATING, DRYING, COOLING, ERROR.
@@ -81,22 +82,23 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 
 ## 6. LED strip
 
-- `led_count` from the menu, applied without a reboot.
-- The strip is always on. `led_indication` off: white at `led_brightness`.
-- `led_indication` on, priority from high to low:
+- [x] `led_count` from the menu, applied without a reboot.
+- [x] The strip is always on. `led_indication` off: white at `led_brightness`.
+- [x] `led_indication` on, priority from high to low:
 
 | State | Color and effect |
 |---|---|
 | Error | red, blink |
-| Dirty air | purple, breath |
+| Dirty air (not done, needs the sensor) | purple, breath |
 | Cooling | yellow, brightness falls to the end of cooling |
 | Heating to target | red, breath |
 | Target reached | red, steady |
 | Idle | white |
 
-- Use the standard effects of the LED library from the storage lighting projects. Check the effect set first.
-- Current limiter: estimate the strip current from the colors and lower the brightness above the budget. Budget about 750 mA, about 400 mA while the servo moves, then restore the brightness smoothly. Put the budgets in `src/configuration.h`.
-- Check the servo model and its stall current. The 350 mA value is an estimate.
+- [x] The effects come from the `idryer-led` library. Colors and effects are checked on the board with 10 LEDs.
+- [x] Current limiter: 750 mA, 400 mA while the servo moves, then the brightness returns smoothly. The budgets are in `src/configuration.h`.
+- [ ] Measure the strip current and check the limiter on a long strip. The current is now estimated by the library model.
+- [ ] Check the servo model and its stall current. The 350 mA value is an estimate.
 
 ## 7. Notification and counters
 
@@ -121,5 +123,5 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 
 ## 9. Publication
 
-- Replace the `lib/idryer-core` symlink with a git submodule.
+- Replace the `lib/idryer-core` and `lib/idryer-led` symlinks with git submodules.
 - Rewrite the initial commit `e37ad32`. It still contains the RFID PDF files (18 MB).

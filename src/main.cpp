@@ -84,7 +84,7 @@ static void clearAllErrors() {
       DEBUG_I("[MAIN] Unit %d reset from Error to Idle", i);
     }
   }
-  ledsShowAlertBreath(LedColors::GREEN, 1200, 3000);
+  ledsNotify(LedColors::GREEN, 3000);
 }
 
 static const char *modeName(DryerMode m) {
@@ -287,15 +287,13 @@ static void printStoredErrorsToSerial() {
 static void errorReportTick(uint32_t now) {
   static uint32_t next_send_ms = 0;
   static uint32_t next_serial_ms = 0;
-  static bool led_error_active = false;
+  static bool errors_reported = false;
 
   bool hasErrors = errlog_count() > 0;
 
   if (hasErrors) {
-    // Красное дыхание, пока ошибки не сброшены
-    if (!led_error_active) {
-      ledsShowAlertBreath(LedColors::RED, 1200, 1000 * 60 * 60 * 24); // 24 часа (постоянно)
-      led_error_active = true;
+    if (!errors_reported) {
+      errors_reported = true;
       printStoredErrorsToSerial();
       next_serial_ms = now + 15000;
     }
@@ -313,11 +311,7 @@ static void errorReportTick(uint32_t now) {
       next_send_ms = now + 15000; // каждые ~15 секунд
     }
   } else {
-    if (led_error_active) {
-      // Успешный сброс ошибок — зелёное дыхание на 3 секунды
-      ledsShowAlertBreath(LedColors::GREEN, 1200, 3000);
-    }
-    led_error_active = false;
+    errors_reported = false;
     next_send_ms = now + 15000;
     next_serial_ms = now + 15000;
   }
@@ -711,8 +705,7 @@ void handlePendingUartCommands() {
       // Мигание LED или экрана для идентификации устройства
       uint8_t unit = cmd.unitId;
       DEBUG_W("[MAIN] FIND command for unit %d - blinking", unit);
-      // ledsShowAlert(LedColors::GREEN, 2000);
-      ledsShowAlertBreath(LedColors::CYAN, 2000, 10000);
+      ledsNotify(LedColors::CYAN, 10000);
       break;
     }
 
@@ -805,7 +798,6 @@ void safety_supervisor_tick(uint32_t now) {
       }
 
       sendUartErrorEventThrottled(&ev, now);
-      ledsShowAlertBreath(LedColors::RED, 500, 1000 * 60 * 60 * 24);
       DEBUG_C("All units stopped due to critical error");
       break;
     }
@@ -818,14 +810,14 @@ void safety_supervisor_tick(uint32_t now) {
         ctrl->setMode(DryerMode::Idle);
       }
       sendUartErrorEventThrottled(&ev, now);
-      ledsShowAlertBreath(LedColors::ORANGE, 3000, 9000);
+      ledsNotify(LedColors::ORANGE, 9000);
       DEBUG_E("Stopping unit %u due to error", ev.ctrl_id);
       break;
     }
     case ERRSEV_WARNING:
       DEBUG_W("%s", line);
       sendUartErrorEventThrottled(&ev, now);
-      ledsShowAlertBreath(LedColors::YELLOW, 3000, 3000);
+      ledsNotify(LedColors::YELLOW, 3000);
       break;
     case ERRSEV_INFO:
       sendUartErrorEventThrottled(&ev, now);

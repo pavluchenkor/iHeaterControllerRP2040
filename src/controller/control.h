@@ -185,6 +185,8 @@ public:
   void updateFlapStateAtPosition_();
   void setFlapOpen(bool open);
   void updateServoSmooth();
+  // Серво движется или только что остановилось (мгновенный прыжок длится ~доли секунды).
+  bool servoMoving(uint32_t now) const { return now - lastServoWriteMs_ < 1000; }
   void applyServoFromMenu(uint8_t idx, bool apply_now);
   void setServoTarget_(int angle, bool immediate = false);
   static inline int clampAngle_(int a) { return a < 0 ? 0 : (a > 180 ? 180 : a); }
@@ -283,6 +285,7 @@ private:
   int servoCurrentAngle_ = 0; // где реально стоим
   int servoTargetAngle_ = 0;  // куда хотим прийти
   uint32_t lastServoStepMs_ = 0;
+  uint32_t lastServoWriteMs_ = 0;
 
   Servo flapServo_;
   bool flap_is_open_ = false;   // состояние заслонки

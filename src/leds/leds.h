@@ -2,67 +2,26 @@
 
 #include <stdint.h>
 
-// Константы цветов для LED (формат 0xRRGGBB)
+// Лента показывает состояние iHeater: ошибка, охлаждение, нагрев, цель достигнута,
+// ожидание. Эффекты, гамма и ограничитель тока — в библиотеке idryer-led.
+// Цвета и приоритеты — TODO.md, раздел «LED strip».
+
 namespace LedColors {
-  constexpr uint32_t RED     = 0xFF0000;
-  constexpr uint32_t GREEN   = 0x00FF00;
-  constexpr uint32_t BLUE    = 0x0000FF;
-  constexpr uint32_t YELLOW  = 0xFFFF00;
-  constexpr uint32_t ORANGE  = 0xFF8000;
-  constexpr uint32_t PURPLE  = 0xFF00FF;
-  constexpr uint32_t CYAN    = 0x00FFFF;
-  constexpr uint32_t WHITE   = 0xFFFFFF;
-  constexpr uint32_t BLACK   = 0x000000;
+  constexpr uint32_t RED    = 0xFF0000;
+  constexpr uint32_t GREEN  = 0x00FF00;
+  constexpr uint32_t BLUE   = 0x0000FF;
+  constexpr uint32_t YELLOW = 0xFFD200;
+  constexpr uint32_t ORANGE = 0xFF7800;
+  constexpr uint32_t CYAN   = 0x00FFFF;
+  constexpr uint32_t WHITE  = 0xFFFFFF;
 }
 
-// Приоритеты индикаций
-enum class LedsPriority : uint8_t {
-  Status = 0,  // Обычный статус периферии
-  Web = 1,     // Веб-запросы/активность
-  Alert = 2    // Алерты/ошибки
-};
-
-// Тип функции-коллбека для отрисовки кастомной индикации
-// Параметры: now (millis), strip (Adafruit_NeoPixel*)
-typedef void (*LedsDrawFunc)(uint32_t now, void* strip);
-
-// Инициализация LED-ленты
+// После загрузки меню.
 void ledsBegin();
 
-// Основной тик (внутри использует LedsManager)
+// Каждый проход loop(): читает состояние контроллера и меню.
 void ledsTick(uint32_t now);
 
-// Радужная индикация (для теста/демо)
-void ledsTickRainbow(uint32_t now);
-
-// === API LedsManager ===
-
-// Бегущий огонёк (*Chase): точка плавно обходит диоды по кругу за periodMs.
-// Яркость задаётся самим цветом. durationMs = 0 — без срока, до ledsStopChase().
-
-// Показать алерт (приоритет Alert)
-void ledsShowAlert(uint32_t color, uint32_t durationMs);
-void ledsShowAlertCustom(LedsDrawFunc drawFunc, uint32_t durationMs);
-void ledsShowAlertBreath(uint32_t color, uint32_t periodMs, uint32_t durationMs);
-void ledsShowAlertChase(uint32_t color, uint32_t periodMs, uint32_t durationMs);
-
-// Показать веб-активность (приоритет Web; при занятом Web — FIFO до 4 слотов)
-void ledsShowWebActivity(uint32_t color, uint32_t durationMs);
-void ledsShowWebCustom(LedsDrawFunc drawFunc, uint32_t durationMs);
-void ledsShowWebBreath(uint32_t color, uint32_t periodMs, uint32_t durationMs);
-void ledsShowWebChase(uint32_t color, uint32_t periodMs, uint32_t durationMs);
-
-// Снять бегущий огонёк — показанный и ожидающий в очереди. Следующая
-// Web-индикация из очереди стартует сразу.
-void ledsStopChase();
-
-// Показать произвольную индикацию с заданным приоритетом
-void ledsShowCustom(LedsDrawFunc drawFunc, uint32_t durationMs, LedsPriority priority);
-
-// Принудительно сбросить текущую индикацию к статусу периферии
-void ledsResetToStatus();
-
-// Идёт ли индикация поверх статуса (alert/web-эффект). RFID-опрос блокирует
-// loop на единицы-десятки мс и дёргает анимацию — на время эффекта опрос
-// откладывается.
-bool ledsEffectActive();
+// Временный сигнал: мигание цветом durationMs поверх состояния, кроме аварии.
+// Новый сигнал заменяет показанный.
+void ledsNotify(uint32_t color, uint32_t durationMs);

@@ -542,14 +542,14 @@ void handleUartHeartbeat(const idryer::UartHeartbeatPayload &payload, const idry
 
     // WiFi подключён (вышли из WifiConnecting / WifiSetup)
     if (netUp(newState) && !netUp(oldState)) {
-      ledsShowWebBreath(LedColors::GREEN, 1000, 3000);
+      ledsNotify(LedColors::GREEN, 3000);
       g_uart_link_info_available = true;
       DEBUG_W("WiFi connected — green blink");
     }
 
     // MQTT подключён (Online = 7)
     if (newState == (uint8_t)idryer::UartLinkCloudState::Online && oldState != (uint8_t)idryer::UartLinkCloudState::Online) {
-      ledsShowWebBreath(LedColors::BLUE, 1000, 3000);
+      ledsNotify(LedColors::BLUE, 3000);
       DEBUG_W("MQTT online — blue blink");
     }
 
@@ -572,12 +572,12 @@ void handleUartClaimStatus(const idryer::UartClaimStatusPayload &payload, const 
           payload.pin, payload.expiresAt, now, payload.remainingSeconds);
   if (payload.status == idryer::UartClaimStatus::Claimed) {
     if (!g_claimed_blinked) {
-      ledsShowWebBreath(LedColors::BLUE, 1000, 5000); // 5 дыханий
+      ledsNotify(LedColors::BLUE, 5000);
       g_claimed_blinked = true;
     }
   } else if (payload.status == idryer::UartClaimStatus::Error) {
     // ESP32 detected RP2040 serial mismatch — show error indication on LED strip.
-    ledsShowWebBreath(LedColors::RED, 300, 10000);
+    ledsNotify(LedColors::RED, 10000);
     g_claimed_blinked = false;
     DEBUG_E("ESP32 ClaimStatus: ERROR (mcuSerial mismatch — wrong RP2040 connected)");
   } else {
@@ -589,7 +589,7 @@ void handleUartClaimStatus(const idryer::UartClaimStatusPayload &payload, const 
 void handleUartClaimComplete(const idryer::UartClaimCompletePayload &payload, const idryer::UartFrameHeader &header) {
   DEBUG_I("ESP32 ClaimComplete: success=%u deviceId='%s'", payload.success, payload.deviceId);
   if (payload.success && !g_claimed_blinked) {
-    ledsShowWebBreath(LedColors::BLUE, 1000, 5000); // 5 дыханий
+    ledsNotify(LedColors::BLUE, 5000);
     g_claimed_blinked = true;
   }
   claim_on_complete(payload, millis());

@@ -52,6 +52,7 @@ void DryerController::begin() {
   servoCurrentAngle_ = angleClosed_;
   servoTargetAngle_ = angleClosed_;
   flapServo_.write(servoCurrentAngle_);
+  lastServoWriteMs_ = millis();
   flap_is_open_ = false;
   lastServoStepMs_ = millis();
 
@@ -589,6 +590,7 @@ void DryerController::setServoTarget_(int angle, bool immediate) {
     servoTargetAngle_ = angle;
     servoCurrentAngle_ = angle;
     flapServo_.write(servoCurrentAngle_);
+    lastServoWriteMs_ = millis();
     // мгновенный прыжок = прибытие: обновляем состояние по конечной позиции
     updateFlapStateAtPosition_();
     DEBUG_T("[SERVO_SET][%d] immediate=1 cur:%d->%d tgt:%d->%d", index(), oldCur, servoCurrentAngle_, oldTgt, servoTargetAngle_);
@@ -624,6 +626,7 @@ void DryerController::updateServoSmooth() {
   int before = servoCurrentAngle_;
   servoCurrentAngle_ += step;
   flapServo_.write(servoCurrentAngle_);
+  lastServoWriteMs_ = millis();
 
   DEBUG_T("[SERVO_STEP][%d] %d -> %d (tgt=%d, step=%d)", index(), before, servoCurrentAngle_, servoTargetAngle_, step);
 
