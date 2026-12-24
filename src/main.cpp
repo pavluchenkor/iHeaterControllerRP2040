@@ -7,6 +7,7 @@
 #include "error/error_table.h"
 #include "hardware/hardware.h"
 #include "leds/leds.h"
+#include "menu/menu_bindings.h"
 #include "menu/menu_eeprom.h"
 #include "menu/menu_eeprom_io.h"
 #include "menu/menu_ids.h"
@@ -74,50 +75,113 @@ void waitSerial(uint32_t timeout_ms = 2000) {
 
 static void errorReportTick(uint32_t now);
 
-/**
- * @brief Простейший обработчик debug-команд из USB Serial.
- */
-static void serviceSerialDebugCommands() {
-  static char cmdBuf[32] = {};
-  static uint8_t cmdLen = 0;
-  static uint32_t lastRxAtMs = 0;
-
-  // 1. Читаем все доступные байты в буфер.
-  while (Serial.available() > 0) {
-    char c = static_cast<char>(Serial.read());
-    lastRxAtMs = millis();
-    if (c == '\r' || c == '\n') continue; // newline обрабатывается через таймаут
-    if (cmdLen + 1 < sizeof(cmdBuf)) {
-      cmdBuf[cmdLen++] = c;
+// Очистить журнал ошибок и снять аварию.
+static void clearAllErrors() {
+  errlog_clear();
+  for (uint8_t i = 0; i < activeUnits(); i++) {
+    if (controllers[i] && controllers[i]->mode() == DryerMode::Error) {
+      controllers[i]->clearFault(); // Переводим в Idle и безопасно выключаем
+      DEBUG_I("[MAIN] Unit %d reset from Error to Idle", i);
     }
   }
+  ledsShowAlertBreath(LedColors::GREEN, 1200, 3000);
+}
 
-  // 2. Коммит по таймауту: PlatformIO Serial Monitor не шлёт \n,
-  // поэтому считаем команду завершённой через 100мс тишины.
-  if (cmdLen == 0) return;
-  if (millis() - lastRxAtMs < 100) return;
-
-  cmdBuf[cmdLen] = '\0';
-  while (cmdLen > 0 && (cmdBuf[cmdLen - 1] == ' ' || cmdBuf[cmdLen - 1] == '\t')) {
-    cmdBuf[--cmdLen] = '\0';
+static const char *modeName(DryerMode m) {
+  switch (m) {
+  case DryerMode::Error: return "ERROR";
+  case DryerMode::Idle: return "IDLE";
+  case DryerMode::Heating: return "HEATING";
+  case DryerMode::Drying: return "DRYING";
+  case DryerMode::Cooling: return "COOLING";
+  case DryerMode::PidAutoTune: return "PID_AUTOTUNE";
   }
+  return "?";
+}
 
-  if (cmdLen == 0) return;
+static void printDebugStatus() {
+  const DryerController &c = *controllers[0];
+  const DryerInputs in = c.getInputs();
+  const uint32_t now = millis();
+  Serial.printf("[STATUS] mode=%s target=%.1f T1=%.1f T2=%.1f T3=%.1f RH=%.0f power=%.0f%% fan=%s flap=%s elapsed=%lus left=%lus errors=%u\n",
+                modeName(c.mode()), c.getStatusTargetTempC10() / 10.0, (double)in.heaterTempC, (double)in.airTempC,
+                (double)in.bedTempC, (double)in.airHumRH, (double)(c.heaterPower01() * 100.0f), c.fanOn() ? "on" : "off",
+                c.flapIsOpen() ? "open" : "closed", (unsigned long)c.getStatusElapsedSeconds(now),
+                (unsigned long)c.getStatusTotalRemainingSeconds(now), (unsigned)errlog_count());
+}
 
-  Serial.printf("[SERIAL] cmd='%s' len=%u\n", cmdBuf, (unsigned)cmdLen);
+// set <пункт> <значение>: значение вне границ пункта прижимается к границе.
+static void debugSetMenu(char *args) {
+  char *save = nullptr;
+  const char *name = strtok_r(args, " ", &save);
+  const char *value = strtok_r(nullptr, " ", &save);
+  char *end = nullptr;
+  float v = value ? strtof(value, &end) : NAN;
+  if (!name || !value || *end != '\0' || !isfinite(v) || strtok_r(nullptr, " ", &save)) {
+    Serial.println("[SET] usage: set <item> <number>");
+    return;
+  }
+  const MenuBinding *b = menu_find_bind(name);
+  if (!b || isReadOnlyMenuId(b->id)) {
+    Serial.printf("[SET] %s: %s\n", name, b ? "read-only" : "unknown item");
+    return;
+  }
+  const MenuItem &item = g_menu[b->id];
+  if (item.type == MN_VALUE) v = constrain(v, item.u.value.minv, item.u.value.maxv);
+  else v = (v != 0.0f) ? 1.0f : 0.0f;
+  menu_apply_by_bind(name, v);
+  Serial.printf("[SET] %s = %g\n", name, (double)v);
+}
 
-  if (strcmp(cmdBuf, "errclear") == 0) {
-    errlog_clear();
+static void runDebugCommand(char *cmd) {
+  Serial.printf("[SERIAL] cmd='%s'\n", cmd);
+  DryerController &c = *controllers[0];
+
+  if (strcmp(cmd, "status") == 0) {
+    printDebugStatus();
+  } else if (strcmp(cmd, "heat") == 0) {
+    Serial.println(c.startHeating() ? "[SERIAL] ok" : "[SERIAL] rejected: fault, use errclear");
+  } else if (strcmp(cmd, "dry") == 0) {
+    Serial.println(c.startDrying() ? "[SERIAL] ok" : "[SERIAL] rejected: fault, use errclear");
+  } else if (strcmp(cmd, "cool") == 0) {
+    Serial.println(c.finishHeatingSmooth() ? "[SERIAL] ok" : "[SERIAL] rejected: not heating");
+  } else if (strcmp(cmd, "stop") == 0) {
+    c.stop();
+    Serial.println("[SERIAL] ok");
+  } else if (strncmp(cmd, "set ", 4) == 0) {
+    debugSetMenu(cmd + 4);
+  } else if (strcmp(cmd, "errclear") == 0) {
+    clearAllErrors();
     Serial.println("[ERRLOG] cleared");
-  } else if (strcmp(cmdBuf, "help") == 0 || strcmp(cmdBuf, "?") == 0) {
-    Serial.println("[SERIAL] commands:");
-    Serial.println("  errclear");
   } else {
-    Serial.printf("[SERIAL] unknown command: %s\n", cmdBuf);
+    if (strcmp(cmd, "help") != 0 && strcmp(cmd, "?") != 0) Serial.println("[SERIAL] unknown command");
+    Serial.println("[SERIAL] commands: status, heat, dry, cool, stop, set <item> <number>, errclear, help");
   }
+}
 
-  cmdLen = 0;
-  cmdBuf[0] = '\0';
+/**
+ * @brief Обработчик debug-команд из USB Serial. Команда заканчивается Enter:
+ * монитор порта шлёт набранные символы по одному.
+ */
+static void serviceSerialDebugCommands() {
+  static char cmdBuf[64] = {};
+  static uint8_t cmdLen = 0;
+  static bool overflow = false;
+
+  while (Serial.available() > 0) {
+    const char c = static_cast<char>(Serial.read());
+    if (c != '\r' && c != '\n') {
+      if (cmdLen + 1 < sizeof(cmdBuf)) cmdBuf[cmdLen++] = c;
+      else overflow = true;
+      continue;
+    }
+    while (cmdLen > 0 && (cmdBuf[cmdLen - 1] == ' ' || cmdBuf[cmdLen - 1] == '\t')) cmdLen--;
+    cmdBuf[cmdLen] = '\0';
+    if (overflow) Serial.println("[SERIAL] command too long");
+    else if (cmdLen > 0) runDebugCommand(cmdBuf);
+    cmdLen = 0;
+    overflow = false;
+  }
 }
 
 void printDryerInputs(const char *name, const DryerInputs &in, uint32_t now) {
@@ -657,17 +721,7 @@ void handlePendingUartCommands() {
     case idryer::UartCmdCode::ClearErrors: {
       DEBUG_W("[MAIN] CLEAR_ERRORS command");
 
-      errlog_clear(); // очистка EEPROM лога
-
-      // Разблокируем все контроллеры из режима Error
-      for (uint8_t i = 0; i < activeUnits(); i++) {
-        if (controllers[i] && controllers[i]->mode() == DryerMode::Error) {
-          controllers[i]->clearFault(); // Переводим в Idle и безопасно выключаем
-          DEBUG_I("[MAIN] Unit %d reset from Error to Idle", i);
-        }
-      }
-
-      ledsShowAlertBreath(LedColors::GREEN, 1200, 3000);
+      clearAllErrors();
       DEBUG_I("[MAIN] Error log cleared via UART");
       break;
     }

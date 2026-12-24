@@ -59,6 +59,8 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 - `heat_time` = 0: heating runs until STOP or the bed trigger.
 - The controller reads the target from `heat_temp` or `dry_temp` on each tick. A change from the menu, the app or the link applies at once.
 - The bed trigger reacts to the crossing of a threshold, not to the level. A manual start with a cold bed does not stop at once.
+- After an error reset, the trigger uses the current bed temperature: at or above `bed_trig_on_temp` → HEATING at once. After STOP, a new crossing of the threshold is necessary.
+- Test commands on the USB port: `status`, `heat`, `dry`, `cool`, `stop`, `set <item> <number>`, `errclear`, `help`. The item name is `bind` from `menu_v2.yaml`.
 - COOLING: the target falls in a straight line from `heat_temp` to `cool_end_temp` in `cool_time` minutes.
 - The minimum air target is 35 °C (`src/controller/control.cpp`, menu `min: 35`).
 

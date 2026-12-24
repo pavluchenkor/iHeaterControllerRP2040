@@ -305,6 +305,9 @@ void DryerController::clearFault() {
   if (mode_ != DryerMode::Error) return;
   mode_ = DryerMode::Idle;
   stop();
+  // Аварию снимает только человек, печать при этом могла продолжаться: если стол
+  // уже не холоднее порога, триггер включит нагрев сразу, не дожидаясь остывания.
+  bedRiseArmed_ = true;
 }
 
 void DryerController::emergencyStop(bool state) {
