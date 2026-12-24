@@ -56,7 +56,7 @@ void initHardware() {
   report_sensor_error(0, ERRSRC_HEATER, heaterSensor0.get(), nowMs);
   report_sensor_error(0, ERRSRC_AIR, chamberSensor.get(), nowMs);
 
-  // T3 опрашивается всегда, ошибки не публикует (см. hardware.h).
+  // T3 опрашивается всегда; ошибки публикует readDryerInputs() при включённом триггере.
   bedSensor.begin();
   bedSensor.setRateHz(SAMPLE_RATE_HZ);
 
@@ -86,6 +86,11 @@ DryerInputs readDryerInputs(uint8_t unit, uint32_t now) {
   report_sensor_error(unit, ERRSRC_HEATER, h, millis());
   report_sensor_error(unit, ERRSRC_AIR, c, millis());
 
+  // T3 обязателен, только пока нагревом управляет триггер по столу.
+  const auto b = bedSensor.get();
+  if (menu.bed_trig_enabled) report_sensor_error(unit, ERRSRC_THERM, b, millis());
+  in.bedTempC = b.ok ? b.temperature : NAN;
+
   in.heaterTempC = h.ok ? h.temperature : NAN;
   in.airTempC = c.ok ? c.temperature : NAN;
   in.airHumRH = NAN;
@@ -99,33 +104,17 @@ DryerInputs readDryerInputs(uint8_t unit, uint32_t now) {
   return in;
 }
 
-/**** RETURN THE NUMBER OF CONTROLLERS CURRENTLY BROUGHT UP ****/
-// Не menu.units_count: значение из меню может опережать железо на время
-// горячей активации новой камеры. Опрос датчиков обязан ходить по снапшоту,
-// иначе полезет на шину за юнитом, который ещё не инициализирован.
-static inline uint8_t active_units() { return activeUnits(); }
-
 // ----------------- LINK -----------------
 // Link подключается только к UART0 (GPIO16/17). Наличие фиксируется при старте.
 static bool g_link_present = false;
 void setLinkPresent(bool present) { g_link_present = present; }
 bool hasLink() { return g_link_present; }
 
-// ----------------- UNITS -----------------
-// На плате один контроллер, снапшот всегда равен 1.
-static uint8_t g_hw_units = 1;
-
-static inline uint8_t activeUnitsClamp(uint8_t n) { return (n < 1) ? 1 : (n > NUM_UNITS ? NUM_UNITS : n); }
-
-void snapshotUnitsCount() { g_hw_units = activeUnitsClamp(menu.units_count); }
-
-uint8_t activeUnits() { return g_hw_units; }
-
 void report_sensor_error(uint8_t idx, ErrSource src, const SensorReading &rd, uint32_t now_ms) {
   if (rd.ok) return;
 
-  // T1 — узел HEATER, T2 — узел AIR. Оба термисторы.
-  if (src == ERRSRC_HEATER || src == ERRSRC_AIR) {
+  // T1 — узел HEATER, T2 — узел AIR, T3 — узел THERM. Все термисторы.
+  if (src == ERRSRC_HEATER || src == ERRSRC_AIR || src == ERRSRC_THERM) {
     report_therm_error(idx, src, static_cast<ThermErr>(rd.err), rd, now_ms);
   } else {
     ErrCode ec = sensor_err_code_for(src);

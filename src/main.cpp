@@ -133,8 +133,12 @@ static const char *modeToStr(DryerMode m) {
     return "Idle";
   case DryerMode::Drying:
     return "Drying";
-  case DryerMode::Storage:
-    return "Storage";
+  case DryerMode::Heating:
+    return "Heating";
+  case DryerMode::Cooling:
+    return "Cooling";
+  case DryerMode::Error:
+    return "Error";
   case DryerMode::PidAutoTune:
     return "AutoTune";
   default:
@@ -249,6 +253,35 @@ static void errorReportTick(uint32_t now) {
 // UART Protocol - см. src/uart/uart_manager.h
 // ============================================================================
 
+// Прижимает все значения меню к min/max из menu_v2.yaml. true — что-то исправлено.
+static bool clampMenuToLimits() {
+  bool fixed = false;
+  for (uint16_t i = 0; i < MENU__COUNT; i++) {
+    const MenuItem &item = g_menu[i];
+    if (item.type != MN_VALUE || !item.u.value.ptr) continue;
+    const ValueSpec &v = item.u.value;
+    auto clampTo = [&](auto *p) {
+      const float cur = (float)*p;
+      float val = cur;
+      if (!isfinite(val) || val < v.minv) val = v.minv;
+      else if (val > v.maxv) val = v.maxv;
+      if (val == cur) return;
+      DEBUG_W("EEPROM: menu item %u out of limits, set to %.2f", (unsigned)item.id, (double)val);
+      *p = val;
+      fixed = true;
+    };
+    switch (v.vtype) {
+    case VT_F32: clampTo((float *)v.ptr); break;
+    case VT_U16: clampTo((uint16_t *)v.ptr); break;
+    case VT_U8: clampTo((uint8_t *)v.ptr); break;
+    case VT_I32: clampTo((int32_t *)v.ptr); break;
+    case VT_U32: clampTo((uint32_t *)v.ptr); break;
+    default: break; // bool
+    }
+  }
+  return fixed;
+}
+
 void setup() {
   Serial.begin(115200); // Initialize serial communication at 115200 baud rate
   waitSerial();
@@ -269,33 +302,8 @@ void setup() {
   // sys_shadow_init();
   menu.initDefaults();
   menu.loadFromEEPROM();
-  // Валидация загруженных значений из EEPROM
-  bool needSave = false;
-
-  if (menu.units_count < 1 || menu.units_count > NUM_UNITS) {
-    DEBUG_W("Invalid units_count=%u in EEPROM, resetting to 1", menu.units_count);
-    menu.units_count = 1;
-    needSave = true;
-  }
-  if (menu.language > 1) {
-    DEBUG_W("Invalid language=%u in EEPROM, resetting to 1", menu.language);
-    menu.language = 1;
-    needSave = true;
-  }
-
-  // Валидация температурных пределов (критично для безопасности!)
-  for (uint8_t i = 0; i < NUM_UNITS; i++) {
-    if (menu.air_max_temp[i] < 50.0f || menu.air_max_temp[i] > 150.0f) {
-      DEBUG_W("Invalid air_max_temp[%u]=%.1f in EEPROM, resetting to 90.0", i, menu.air_max_temp[i]);
-      menu.air_max_temp[i] = 90.0f;
-      needSave = true;
-    }
-    if (menu.heater_max_temp[i] < 80.0f || menu.heater_max_temp[i] > 200.0f) {
-      DEBUG_W("Invalid heater_max_temp[%u]=%.1f in EEPROM, resetting to 130.0", i, menu.heater_max_temp[i]);
-      menu.heater_max_temp[i] = 130.0f;
-      needSave = true;
-    }
-  }
+  // Значения вне границ меню (повреждённая EEPROM) не должны попасть в нагрев.
+  bool needSave = clampMenuToLimits();
 
   uint32_t magic = 0, ver = 0;
   ee_read(EE_SYS_OFF_MAGIC, magic);
@@ -311,11 +319,6 @@ void setup() {
     menu.saveToEEPROM();
     DEBUG_W("Corrupted EEPROM corrected and saved");
   }
-
-  Serial.printf("[BOOT-CHECK] after-validate menu.uc=%u addr=%p needSave=%d\n", menu.units_count, (void *)&menu.units_count, (int)needSave);
-
-  // На плате один контроллер.
-  snapshotUnitsCount();
 
   errlog_init_eeprom();
   print_all_settings(Serial);
@@ -542,6 +545,7 @@ void loop() {
     controllers[i]->setInputs(in);
     controllers[i]->tick();
   }
+  sessionCountersTick(menu, controllers[0]->isHeatingMode(), now);
 
   watchdog_update();
   ledsTick(now);
@@ -658,7 +662,7 @@ void handlePendingUartCommands() {
       // Разблокируем все контроллеры из режима Error
       for (uint8_t i = 0; i < activeUnits(); i++) {
         if (controllers[i] && controllers[i]->mode() == DryerMode::Error) {
-          controllers[i]->stop(); // Переводим в Idle и безопасно выключаем
+          controllers[i]->clearFault(); // Переводим в Idle и безопасно выключаем
           DEBUG_I("[MAIN] Unit %d reset from Error to Idle", i);
         }
       }
@@ -743,8 +747,11 @@ void safety_supervisor_tick(uint32_t now) {
     case ERRSEV_ERROR: {
       DEBUG_E("%s", line);
       auto *ctrl = controllers[ev.ctrl_id];
-      ctrl->emergencyStop();
-      ctrl->setMode(DryerMode::Idle);
+      // Критическую аварию обычная ошибка не снимает.
+      if (ctrl->mode() != DryerMode::Error) {
+        ctrl->emergencyStop();
+        ctrl->setMode(DryerMode::Idle);
+      }
       sendUartErrorEventThrottled(&ev, now);
       ledsShowAlertBreath(LedColors::ORANGE, 3000, 9000);
       DEBUG_E("Stopping unit %u due to error", ev.ctrl_id);

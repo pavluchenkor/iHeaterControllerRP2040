@@ -30,8 +30,8 @@ inline ThermistorSensor *get_heater_sensor(uint8_t i) { return (i < NUM_UNITS) ?
 // ----------------- CHAMBER / BED THERMISTORS -----------------
 // T2 — температура воздуха для контроллера. Обязательный, как T1.
 extern ThermistorSensor chamberSensor;
-// T3 — стол. Читается всегда, ошибки не публикует: нужен он или нет,
-// решает настройка триггера по столу в меню (ещё не сделана).
+// T3 — стол. Читается всегда. Обрыв или КЗ — ошибка, только когда включён
+// триггер по столу (menu.bed_trig_enabled).
 extern ThermistorSensor bedSensor;
 SensorReading bedReading();
 
@@ -51,21 +51,16 @@ void initHardware();
 void setLinkPresent(bool present);
 bool hasLink();
 
-// ----------------- ACTIVE UNITS -----------------
-// Сколько камер реально поднято. Всё железо и все циклы опроса ходят по этому
-// числу, а не по menu.units_count.
-uint8_t activeUnits();
-void snapshotUnitsCount(); // зафиксировать menu.units_count при старте
+// На плате один контроллер.
+constexpr uint8_t activeUnits() { return NUM_UNITS; }
 
 static inline ErrCode sensor_err_code_for(ErrSource src) { return (src == ERRSRC_HEATER) ? ERRC_SENSOR_INVALID : ERRC_SENSOR_INVALID; }
 
-// Ошибки термисторов T1 (ERRSRC_HEATER) и T2 (ERRSRC_AIR).
+// Ошибки термисторов T1 (ERRSRC_HEATER), T2 (ERRSRC_AIR) и T3 (ERRSRC_THERM).
 void report_sensor_error(uint8_t idx,
-                         ErrSource src,           // ERRSRC_HEATER или ERRSRC_AIR
+                         ErrSource src,           // ERRSRC_HEATER, ERRSRC_AIR или ERRSRC_THERM
                          const SensorReading &rd, // что вернул сенсор
                          uint32_t now_ms);
-
-static inline uint8_t active_units();
 
 static inline void report_therm_error(uint8_t idx, ErrSource src, ThermErr err, const SensorReading &rd, uint32_t now_ms);
 

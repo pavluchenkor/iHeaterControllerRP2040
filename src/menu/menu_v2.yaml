@@ -23,7 +23,9 @@
 # + scope: global | per_controller
 # ===========================================
 # ГЕНЕРАЦИЯ (только с этими флагами: NUM_UNITS=1, своя метка EEPROM)
-# python3 src/menu/generator/gen_menu_v2.py src/menu/menu_v2.yaml --out src/menu --num-units 1 --magic 0x48545231
+# Изменили состав, порядок или vtype сохраняемых полей → увеличьте --magic на 1,
+# иначе прошивка прочитает старую EEPROM по новым адресам.
+# python3 src/menu/generator/gen_menu_v2.py src/menu/menu_v2.yaml --out src/menu --num-units 1 --magic 0x48545232
 # ===========================================
 
 - id: root

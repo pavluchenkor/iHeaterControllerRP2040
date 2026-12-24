@@ -155,14 +155,6 @@ static bool isPerUnitMenuItem(const MenuItem &item) {
     return binding->scope != SCOPE_GLOBAL;
   }
 
-  // Fallback для пунктов без binding: опираемся на текущую структуру меню.
-  if (item.parent == 2 || item.parent == 6) {
-    return true;
-  }
-  if (item.parent >= 100 && item.parent < 142) {
-    return true;
-  }
-
   return false;
 }
 
@@ -191,7 +183,6 @@ void initUartBridge(ISerial *serial, uint32_t baudRate) {
 
   // Регистрация обработчиков
   uartBridge.setCommandHandler(handleUartCommand);
-  uartBridge.setProfileHandler(handleUartProfileCommand);
   uartBridge.setHelloHandler(handleUartHello);
   uartBridge.setHeartbeatHandler(handleUartHeartbeat);
   uartBridge.setClaimStatusHandler(handleUartClaimStatus);
@@ -325,10 +316,9 @@ void sendUartStatus() {
       entry.mode = idryer::UartDryerMode::Idle;
     } else if (localMode == DryerMode::Drying) {
       entry.mode = idryer::UartDryerMode::Drying;
-    } else if (localMode == DryerMode::Storage) {
-      entry.mode = idryer::UartDryerMode::Storage;
-    } else if (localMode == DryerMode::Profile) {
-      entry.mode = idryer::UartDryerMode::Profile;
+    } else if (localMode == DryerMode::Heating || localMode == DryerMode::Cooling) {
+      // Режима охлаждения в протоколе ещё нет (TODO.md, раздел 8).
+      entry.mode = idryer::UartDryerMode::Heating;
     } else if (localMode == DryerMode::Error) {
       entry.mode = idryer::UartDryerMode::Fault;
     } else {
@@ -340,31 +330,20 @@ void sendUartStatus() {
     // и после перезагрузки режим чистый у всех.
     entry.pendingErrors = errlog_count_for_unit(i);
 
-    // sessionNum камеры: сумма её счётчиков (drying+storage+profile).
-    // Именно пер-юнитовое значение, а не общее по устройству: бэкенд считает
-    // смену sessionNum при том же режиме признаком новой сессии, и общий
-    // счётчик рвал бы сессию юнита при старте сессии на соседнем.
-    entry.sessionNum = sessionCountersNumber(menu, i);
+    // Бэкенд считает смену sessionNum признаком новой сессии.
+    entry.sessionNum = sessionCountersNumber(menu);
     entry.targetTempC10 = controllers[i]->getStatusTargetTempC10();
-    entry.targetHumidityPct = controllers[i]->getStatusTargetHumidityPct();
+    entry.targetHumidityPct = 0;
     entry.durationMinutes = controllers[i]->getStatusDurationMinutes();
     entry.elapsedSeconds = controllers[i]->getStatusElapsedSeconds(nowMs);
     entry.totalRemainingSeconds = controllers[i]->getStatusTotalRemainingSeconds(nowMs);
 
-    // Для профильного режима заполняем дополнительные поля
-    if (localMode == DryerMode::Profile) {
-      entry.currentStage = controllers[i]->getProfileCurrentStage();
-      entry.totalStages = controllers[i]->getProfileTotalStages();
-      entry.stageElapsedSeconds = controllers[i]->getProfileStageElapsedSeconds(nowMs);
-      entry.stageRemainingSeconds = controllers[i]->getProfileStageRemainingSeconds(nowMs);
-      entry.stagePhase = (controllers[i]->getProfilePhase() == ProfileState::Phase::Ramp) ? idryer::UartStagePhase::Ramp : idryer::UartStagePhase::Hold;
-    } else {
-      entry.currentStage = 0;
-      entry.totalStages = 0;
-      entry.stageElapsedSeconds = 0;
-      entry.stageRemainingSeconds = 0;
-      entry.stagePhase = idryer::UartStagePhase::Hold;
-    }
+    // Профильного режима у iHeater нет.
+    entry.currentStage = 0;
+    entry.totalStages = 0;
+    entry.stageElapsedSeconds = 0;
+    entry.stageRemainingSeconds = 0;
+    entry.stagePhase = idryer::UartStagePhase::Hold;
   }
 
   bool success = uartBridge.sendStatus(payload);
@@ -389,43 +368,6 @@ bool sendUartClaimStart() {
 // =============================================================================
 // ОБРАБОТЧИКИ ВХОДЯЩИХ СООБЩЕНИЙ
 // =============================================================================
-
-void handleUartProfileCommand(const idryer::UartProfilePayload &payload, const idryer::UartFrameHeader &header) {
-  DEBUG_I("Profile command: unitId=%d, stages=%d, startStage=%d", payload.unitId, payload.totalStages, payload.startStage);
-
-  uint8_t unitId = payload.unitId;
-  if (unitId >= NUM_UNITS || !controllers[unitId]) {
-    DEBUG_W("Invalid unitId: %d", unitId);
-    uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::InvalidPayload);
-    return;
-  }
-
-  if (payload.totalStages == 0 || payload.totalStages > 10) {
-    DEBUG_W("Invalid totalStages: %d", payload.totalStages);
-    uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::InvalidPayload);
-    return;
-  }
-
-  // Преобразуем UART ProfilePayload в локальный ProfileData
-  ProfileData prof;
-  prof.stageCount = payload.totalStages;
-
-  for (uint8_t i = 0; i < payload.totalStages && i < 10; i++) {
-    prof.stages[i].holdTempC = payload.stages[i].temp / 10; // температура × 10 → °C
-    prof.stages[i].holdSeconds = payload.stages[i].hold;    // секунды
-    prof.stages[i].rampSeconds = payload.stages[i].ramp;    // секунды
-  }
-
-  uint8_t startStage = (payload.startStage < payload.totalStages) ? payload.startStage : 0;
-
-  // ✅ Инкремент счетчика перенесен в DryerController::startProfile()
-  // Это гарантирует инкремент независимо от источника команды (меню, UART, и т.д.)
-
-  controllers[unitId]->startProfile(prof, startStage);
-  DEBUG_I("Profile started on U%u: %u stages from stage %u", unitId, prof.stageCount, startStage);
-
-  uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::None);
-}
 
 void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::UartFrameHeader &header) {
   DEBUG_I("Command: code=%d, state=%d, unitId=%d", payload.command, payload.targetState, payload.unitId);
@@ -462,35 +404,20 @@ void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::Uart
 
   switch (payload.command) {
   case idryer::UartCmdCode::Start: {
-    // arg0 = температура*10, arg1 зависит от targetState
-    float tempC = (payload.arg0 > 0) ? (payload.arg0 / 10.0f) : 55.0f;
+    // arg0 = температура * 10, arg1 = минуты. 0 — взять значение из меню.
+    // Температура из команды действует только на этот запуск.
+    const float tempC = payload.arg0 / 10.0f;
+    const uint16_t minutes = (payload.arg1 > 1440) ? 1440 : (uint16_t)payload.arg1;
 
-    // Маппинг targetState в локальный DryerMode
-    DryerMode targetMode;
-    if (payload.targetState == (uint8_t)idryer::UartDryerMode::Drying) {
-      // DRYING: arg1 = длительность в минутах
-      targetMode = DryerMode::Drying;
-      uint32_t duration = (payload.arg1 > 0) ? payload.arg1 : 240;
-      DEBUG_I("Command START DRYING: unitId=%d, temp=%.1f°C, duration=%u min", unitId, tempC, duration);
-      controllers[unitId]->requestMode(targetMode, tempC, duration);
-    } else if (payload.targetState == (uint8_t)idryer::UartDryerMode::Storage) {
-      // STORAGE: humidity / priority берём из меню (NVS) — то же, что делает
-      // локальный UI в user_menu_callbacks.cpp:169-174. payload.arg1
-      // намеренно игнорируется: канонический контракт (Variant B,
-      // 2026-05-01) требует менять storage_hum / storage_hum_priority
-      // через commands/set заранее, а не передавать в commands/storage.
-      targetMode = DryerMode::Storage;
-      uint8_t hum = (uint8_t)menu.storage_hum[unitId];
-      bool byHum = menu.storage_hum_priority[unitId];
-      DEBUG_I("Command START STORAGE: unitId=%d, temp=%.1f°C, hum=%u%%, byHum=%d", unitId, tempC, (unsigned)hum, (int)byHum);
-      controllers[unitId]->requestMode(targetMode, tempC, /*minutes*/ 0, hum, byHum);
-    } else {
-      DEBUG_W("Unknown targetState: %d, defaulting to DRYING", payload.targetState);
-      targetMode = DryerMode::Drying;
-      controllers[unitId]->requestMode(targetMode, tempC, 240);
+    bool ok = false;
+    if (payload.targetState == (uint8_t)idryer::UartDryerMode::Heating) {
+      ok = controllers[unitId]->startHeating(tempC, minutes);
+    } else if (payload.targetState == (uint8_t)idryer::UartDryerMode::Drying) {
+      ok = controllers[unitId]->startDrying(tempC, minutes);
     }
-
-    uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::None);
+    // Неизвестный режим или контроллер в аварии.
+    if (!ok) DEBUG_W("START rejected: targetState=%d", payload.targetState);
+    uartBridge.sendCommandAck(header.sequence, ok ? idryer::UartErrCode::None : idryer::UartErrCode::InvalidPayload);
     break;
   }
 
@@ -975,7 +902,7 @@ void handleUartConfigPush(const idryer::UartConfigChunkPayload &payload, uint8_t
     uint8_t unit = doc.containsKey("unit") ? (uint8_t)doc["unit"] : 0;
     float val = doc["val"];
 
-    Serial.printf("[UART_RX] SET: id=%u unit=%u val=%.2f menu.number_controller will be=%u\n", id, unit, val, unit);
+    Serial.printf("[UART_RX] SET: id=%u unit=%u val=%.2f\n", id, unit, val);
 
     // Находим элемент меню
     if (id >= MENU__COUNT) {
@@ -985,8 +912,8 @@ void handleUartConfigPush(const idryer::UartConfigChunkPayload &payload, uint8_t
     }
 
     const MenuItem &item = g_menu[id];
-    if (item.type != MN_VALUE && item.type != MN_TOGGLE) {
-      DEBUG_E("Menu item is not a value: %u", id);
+    if ((item.type != MN_VALUE && item.type != MN_TOGGLE) || isReadOnlyMenuId(id)) {
+      DEBUG_E("Menu item is not a writable value: %u", id);
       uartBridge.sendConfigAck(header.sequence, idryer::UartErrCode::InvalidPayload);
       return;
     }
@@ -1021,15 +948,8 @@ void handleUartConfigPush(const idryer::UartConfigChunkPayload &payload, uint8_t
         return;
       }
 
-      // Временно устанавливаем активный контроллер для per-unit настроек
-      uint8_t prevUnit = menu.number_controller;
-      menu.number_controller = unit;
-
       // Применяем через menu_apply_by_bind - вызовет hook автоматически!
       bool success = menu_apply_by_bind(binding->bind, val);
-
-      // Восстанавливаем активный контроллер
-      menu.number_controller = prevUnit;
 
       if (!success) {
         DEBUG_E("menu_apply_by_bind failed for %s", binding->bind);

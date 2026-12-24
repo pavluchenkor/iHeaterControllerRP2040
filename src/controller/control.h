@@ -17,41 +17,6 @@ extern "C" {
 #define HEATER_OFF_LEVEL LOW
 #endif
 
-// Минимальная скорость изменения RH, при которой считаем, что "что-то реально происходит"
-#define DRH_THRESHOLD 0.2f // [%/мин]
-#define RH_HIGH 40.0f      // [%] считаем, что в камере баня
-#define RH_TREND_WINDOW 10
-
-// ---- RH ring (без таймштампов) ----
-#define RH_HISTORY_LEN 512
-#define RH_SAVE_PERIOD_MS 500 // шаг записи RH
-
-#define RH_TREND_UPDATE_MS 1000 // как часто считаем тренд (мс)
-#define RH_TREND_TIME_S 30
-#define RH_TREND_POINTS RH_TREND_TIME_S * 1000 / RH_SAVE_PERIOD_MS
-
-struct RhRing {
-  float buf[RH_HISTORY_LEN];
-  int head = 0;
-  int count = 0;
-  uint32_t nextPushMs = 0;
-};
-struct RhTrend {
-  float slope_per_min;
-  float r2;
-  float atr_per_min;
-  int npts;
-};
-enum class TrendPhase : uint8_t { Unknown, Rising, Plateau, Falling };
-
-struct TrendCfg {
-  int min_points = RH_TREND_POINTS;
-  float atr_floor = 0.1f;     // минимальный ATR для нормализации (защита от деления на 0), %RH/мин
-  float z_thr_rise = 0.001f;  // 0.005f быстрее уходим в плато при замедлении роста
-  float z_thr_fall = 0.0005f; // 0.001f держим Falling дольше (плато признаём, когда |Z| совсем мал)
-  uint32_t nextWin = 0;
-};
-
 enum class AutoTuneTarget : uint8_t { HeaterTemp, AirTemp };
 
 struct PidAutoResult {
@@ -116,35 +81,17 @@ struct PidAutoView {
   uint32_t resultShowUntilMs;
 };
 
-// Profile mode structures
-#define PROFILE_MAX_STAGES 10
-
-struct ProfileStage {
-  uint16_t holdTempC;     // целевая температура на HOLD (°C)
-  uint16_t holdSeconds;   // время удержания (секунды)
-  uint16_t rampSeconds;   // время рампа к следующему стейджу (секунды)
-};
-
-struct ProfileData {
-  uint8_t stageCount;                     // количество стейджей (1-10)
-  ProfileStage stages[PROFILE_MAX_STAGES];
-};
-
-struct ProfileState {
-  uint8_t currentStage;      // 0-9, текущий стейдж во время выполнения
-  enum class Phase : uint8_t { Hold, Ramp } phase = Phase::Hold;
-  uint32_t phaseStartMs;     // когда началась текущая фаза
-  uint32_t phaseDurationMs;  // длительность текущей фазы в ms
-  float rampStartTempC;      // начальная температура для RAMP фазы
-};
-
-enum class DryerMode : uint8_t { Error, Idle, Drying, Storage, Profile, PidAutoTune };
+// Режимы. Переходы — в TODO.md, раздел «Modes».
+// Heating — подогрев камеры, Drying — сушка в камере,
+// Cooling — плавное охлаждение: цель снижается по прямой до cool_end_temp.
+enum class DryerMode : uint8_t { Error, Idle, Heating, Drying, Cooling, PidAutoTune };
 
 // Данные от датчиков (снаружи)
 struct DryerInputs {
   float airTempC = 0.0f;    // температура воздуха
   float airHumRH = 0.0f;    // влажность воздуха
   float heaterTempC = 0.0f; // температура нагревателя
+  float bedTempC = NAN;     // температура стола (T3), NAN — нет данных
 };
 
 
@@ -196,83 +143,27 @@ public:
   // Датчики пушатся снаружи
   void setInputs(const DryerInputs &in) { inputs_ = in; }
 
-  void startDrying(uint16_t tempC, uint16_t minutes);
-  void startStorage(uint16_t tempC, uint8_t targetHum, bool storageByHum = true);
-  void startProfile(const ProfileData &prof, uint8_t startFromStage = 0);
-  void tickProfile(uint32_t nowMs);
-  int16_t getStatusTargetTempC10() const {
-    if (mode_ == DryerMode::Idle || mode_ == DryerMode::Error) return 0;
-    return (int16_t)(targetTemp_ * 10);
-  }
-  uint16_t getStatusTargetHumidityPct() const {
-    return (mode_ == DryerMode::Storage) ? targetHum_ : 0;
-  }
-  uint16_t getStatusDurationMinutes() const {
-    if (mode_ == DryerMode::Drying) return (uint16_t)(dryTotalMs_ / 60000UL);
-    if (mode_ == DryerMode::Profile) {
-      uint32_t totalSeconds = getProfilePlannedTotalSeconds_();
-      uint32_t minutes = totalSeconds / 60UL;
-      return (minutes > 0xFFFFu) ? 0xFFFFu : (uint16_t)minutes;
-    }
-    return 0;
-  }
-  uint32_t getStatusElapsedSeconds(uint32_t nowMs) const {
-    if (mode_ == DryerMode::Drying) {
-      return (nowMs - dryModeStartMs_) / 1000UL;
-    }
-    if (mode_ == DryerMode::Profile) {
-      return getProfileTotalElapsedSeconds(nowMs);
-    }
-    return 0;
-  }
+  // Старт режима. tempC <= 0 — цель из меню, minutes == 0 — время из меню.
+  // Явная tempC действует только на текущий запуск и меню не меняет; если
+  // пользователь изменит температуру в меню, прошивка перейдёт на неё.
+  // false — режим не запущен (контроллер в Error).
+  bool startHeating(float tempC = 0.0f, uint16_t minutes = 0);
+  bool startDrying(float tempC = 0.0f, uint16_t minutes = 0);
+  // Завершить подогрев плавным охлаждением. false — сейчас не подогрев.
+  bool finishHeatingSmooth();
+  // Снять аварию после очистки журнала ошибок.
+  void clearFault();
+  // Режим, в котором контроллер ведёт температуру воздуха.
+  bool isHeatingMode() const { return mode_ == DryerMode::Heating || mode_ == DryerMode::Drying || mode_ == DryerMode::Cooling; }
+
+  int16_t getStatusTargetTempC10() const { return isHeatingMode() ? (int16_t)lroundf(targetTemp_ * 10.0f) : 0; }
+  uint16_t getStatusDurationMinutes() const { return isHeatingMode() ? plannedMinutes_() : 0; }
+  uint32_t getStatusElapsedSeconds(uint32_t nowMs) const { return isHeatingMode() ? (nowMs - modeStartMs_) / 1000UL : 0; }
+  // 0 и для режима без ограничения времени.
   uint32_t getStatusTotalRemainingSeconds(uint32_t nowMs) const {
-    if (mode_ == DryerMode::Drying) {
-      uint32_t total = dryTotalMs_ / 1000UL;
-      if (dryStartMs_ == 0) return total;
-      uint32_t elapsed = (nowMs - dryStartMs_) / 1000UL;
-      return (elapsed >= total) ? 0 : (total - elapsed);
-    }
-    if (mode_ == DryerMode::Profile) {
-      uint32_t total = getProfilePlannedTotalSeconds_();
-      uint32_t elapsed = getProfileTotalElapsedSeconds(nowMs);
-      return (elapsed >= total) ? 0 : (total - elapsed);
-    }
-    return 0;
-  }
-
-  uint8_t getProfileCurrentStage() const { return profileState_.currentStage; }
-  uint8_t getProfileTotalStages() const { return profileData_.stageCount; }
-  ProfileState::Phase getProfilePhase() const { return profileState_.phase; }
-  uint32_t getProfileStageElapsedSeconds(uint32_t nowMs) const {
-    if (mode_ != DryerMode::Profile || profileState_.currentStage >= profileData_.stageCount) return 0;
-    return (nowMs - profileState_.phaseStartMs) / 1000UL;
-  }
-  uint32_t getProfileStageRemainingSeconds(uint32_t nowMs) const {
-    if (mode_ != DryerMode::Profile || profileState_.currentStage >= profileData_.stageCount) return 0;
-    const ProfileStage &st = profileData_.stages[profileState_.currentStage];
-    uint32_t phaseTotalSec = (profileState_.phase == ProfileState::Phase::Ramp) ? st.rampSeconds : st.holdSeconds;
-    uint32_t elapsedSec = getProfileStageElapsedSeconds(nowMs);
-    return (elapsedSec >= phaseTotalSec) ? 0 : (phaseTotalSec - elapsedSec);
-  }
-  uint32_t getProfileTotalElapsedSeconds(uint32_t nowMs) const {
-    if (mode_ != DryerMode::Profile || profileState_.currentStage >= profileData_.stageCount) return 0;
-
-    uint32_t elapsed = getProfileCompletedPlannedSeconds_();
-    if (profileState_.phase == ProfileState::Phase::Hold) {
-      elapsed += profileData_.stages[profileState_.currentStage].rampSeconds;
-    }
-    elapsed += getProfileStageElapsedSeconds(nowMs);
-    return elapsed;
-  }
-  uint32_t getProfilePhaseRemainingMs() const {
-    uint32_t nowMs = millis();
-    uint32_t elapsed = nowMs - profileState_.phaseStartMs;
-    if (elapsed >= profileState_.phaseDurationMs) return 0;
-    return profileState_.phaseDurationMs - elapsed;
-  }
-  uint16_t getProfileTargetTemp() const {
-    if (profileState_.currentStage >= profileData_.stageCount) return 0;
-    return profileData_.stages[profileState_.currentStage].holdTempC;
+    const uint32_t total = getStatusDurationMinutes() * 60UL;
+    const uint32_t elapsed = getStatusElapsedSeconds(nowMs);
+    return (elapsed >= total) ? 0 : (total - elapsed);
   }
   void startPidAutoTune(uint16_t targetTemp, uint8_t cycles, AutoTuneTarget which = AutoTuneTarget::HeaterTemp, float bandC = 2.0f, float power01 = 1.0f);
   void tickPidAutoTune(uint32_t nowMs);
@@ -285,72 +176,37 @@ public:
   void emergencyFanOn(bool state = true) { driveFan(state); }
   void emergencyStop(bool state = true);
 
-  uint32_t dryStartMs() const { return dryStartMs_; }
-  uint32_t dryTotalMs() const { return dryTotalMs_; }
-
   DryerMode mode() const { return mode_; }
   void setMode(DryerMode mode) { mode_ = mode; }
 
-  // ЕДИНАЯ точка переключения режима
-  void requestMode(DryerMode m, uint16_t tempC = 0, uint16_t minutes = 0, uint8_t hum = 0, bool storageByHum = true);
-
-  void setFlapOpenBool(bool open) { flap_is_open_ = open; }
   bool flapIsOpen() const { return flap_is_open_; }
   // Флаг заслонки обновляется ТОЛЬКО по прибытию сервы в конечную позицию
   // (полностью открыта/закрыта); промежуточные углы состояние не меняют.
   void updateFlapStateAtPosition_();
   void setFlapOpen(bool open);
-  void setFlapLevel(float level01);
   void updateServoSmooth();
   void applyServoFromMenu(uint8_t idx, bool apply_now);
-  void updateServoTimers_(uint32_t nowMs, uint32_t openTimeMs, uint32_t closeTimeMs);
   void setServoTarget_(int angle, bool immediate = false);
   static inline int clampAngle_(int a) { return a < 0 ? 0 : (a > 180 ? 180 : a); }
 
   void previewServoAngle(uint8_t angle);
 
-  // RH servo
-  RhRing rhRing_;
-  TrendCfg trendCfg_;
-  TrendPhase prevPhase_ = TrendPhase::Unknown;
-  uint32_t stateSinceMs_ = 0;
-  void rhPush(float rh, uint32_t nowMs);
-  RhTrend rhTrendLinear(int N) const;
-  TrendPhase decideByTrend(const RhTrend &tr) const;
-  void updateDamperByTrend(uint32_t nowMs);
-  const char *phaseToStr(TrendPhase p);
-
 private:
-  uint32_t getProfileCompletedPlannedSeconds_() const {
-    uint32_t sum = 0;
-    uint8_t limit = profileState_.currentStage;
-    if (limit > profileData_.stageCount) limit = profileData_.stageCount;
-    for (uint8_t i = 0; i < limit; ++i) {
-      sum += profileData_.stages[i].rampSeconds;
-      sum += profileData_.stages[i].holdSeconds;
-    }
-    return sum;
-  }
-  uint32_t getProfilePlannedTotalSeconds_() const {
-    uint32_t sum = 0;
-    for (uint8_t i = 0; i < profileData_.stageCount; ++i) {
-      sum += profileData_.stages[i].rampSeconds;
-      sum += profileData_.stages[i].holdSeconds;
-    }
-    return sum;
-  }
   void driveHeater(float power01);
   void driveFan(bool on);
   void updateFanSimple(float tempC);
-  bool timeExpired_(uint32_t startMs, uint32_t totalMs) const;
+  void beginMode_(DryerMode m, float tempC, uint16_t minutes);
+  void startCooling_();
+  void finishHeating_(bool smooth);
+  void tickBedTrigger_();
+  void updateTarget_(uint32_t nowMs);
+  uint16_t plannedMinutes_() const;
+  float menuTemp_() const; // цель текущего режима из меню
 
 
   static inline float clampf(float v, float lo, float hi);
   float computeHeaterTargetFromAir(float air_temp, float heater_temp, float air_target, float deltaC, float nowSec);
   float runHeaterInnerPID_ToDuty01(float heater_temp, float heater_target, float nowSec, float heater_abs_maxC);
-  void storageControlByHumidity(uint32_t nowMs, float air_hum, uint8_t idx);
-  float storageTargetByTemperature(uint8_t idx);
-
   void dumpPid(const PID_Controller *p);
   void updatePid();
 
@@ -378,21 +234,22 @@ private:
   DryerMode mode_ = DryerMode::Idle;
 
   uint8_t unitIndex_ = 0;
-  int16_t targetTemp_ = 0;
-  uint8_t targetHum_ = 0;
-  int16_t lastDryTemp_ = 0;
-  int16_t storageTemp_ = 0;
+  float targetTemp_ = 0.0f; // цель воздуха в текущем режиме
 
-  uint32_t dryStartMs_ = 0;
-  uint32_t dryModeStartMs_ = 0;
-  uint32_t dryTotalMs_ = 0;
-  static constexpr float TARGET_BAND_C = 1.0f; // допуска вокруг target для выхода в цель
+  uint32_t modeStartMs_ = 0;       // время режима идёт от старта
+  float overrideTempC_ = 0.0f;     // > 0 — цель из команды, а не из меню
+  float menuTempAtStart_ = 0.0f;   // значение меню при старте: изменилось → override снят
+  uint16_t overrideMinutes_ = 0;   // > 0 — время из команды, а не из меню
+  float coolFromC_ = 0.0f;         // охлаждение: начальная цель
+  float coolToC_ = 0.0f;           // охлаждение: конечная цель
+  uint16_t coolMinutes_ = 0;       // охлаждение: длительность
 
-  bool storageHeating_ = false;      // греем сейчас в режиме Storage по RH?
-  uint32_t storageLastToggleMs_ = 0; // антидребезг переключений
-  bool needHeatingBoost_ = false;
-  uint32_t lastStorageOnMs_ = 0;
-  uint32_t lastDryLog = 0;
+  // Триггер по столу срабатывает на переход через порог, а не на уровень.
+  // Взводится только после ухода от порога, чтобы шум T3 не перезапускал нагрев.
+  bool bedRiseArmed_ = false;
+  bool bedFallArmed_ = false;
+
+  uint32_t lastPidLogMs_ = 0;
 
   // --- Cascaded PID controllers (outer: air -> heater setpoint, inner: heater -> PWM) ---
   PID_Controller pid_air_;
@@ -403,10 +260,6 @@ private:
   float lastDuty01_ = 0.0f; // обновляем в driveHeater()
   PidAutoState auto_;       // состояние автотюна
   bool autoApplied_ = false;
-
-  // Profile mode state
-  ProfileData profileData_;
-  ProfileState profileState_;
 
   // telemetry/state for cascade
   float air_target_ = 0.0f;
@@ -433,13 +286,7 @@ private:
 
   Servo flapServo_;
   bool flap_is_open_ = false;   // состояние заслонки
-  bool flap_want_open_ = false; // состояние заслонки
-  uint32_t lastServoMs = 0;
-
-  uint32_t lastPidLogMs_ = 0;
-  uint32_t lastTrendMs_ = 0;  // таймер пересчёта тренда RH
-  float sinInc = 0;
-  uint32_t everyTick = 0;
+  uint32_t previewUntilMs_ = 0; // до этого момента заслонка показывает угол из меню
 
   // PID tuning ON/OFF
   struct HeaterPidBackup {
@@ -450,7 +297,6 @@ private:
     float min_on, off_thresh;
     float taper_band;
     bool fan_on;
-    bool flap_is_open;
   };
 
   void enterAutoTuneMode_(); // выключаем улучшайзеры, фиксируем механику

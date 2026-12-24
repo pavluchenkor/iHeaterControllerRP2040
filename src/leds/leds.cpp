@@ -153,17 +153,12 @@ static void ledsDrawStatus(uint32_t now) {
 
   strip.clear();
 
-  bool heaterActive = (mode == DryerMode::Drying || mode == DryerMode::Storage || mode == DryerMode::PidAutoTune);
+  bool heaterActive = (mode == DryerMode::Heating || mode == DryerMode::Drying || mode == DryerMode::Cooling || mode == DryerMode::PidAutoTune);
   if (heaterActive && heaterPower > 0.0f) {
     uint8_t red = clampByte(heaterPower * 255.0f);
     if (red < 10) red = 10;
 
-    uint8_t green = 0;
-    if (mode == DryerMode::Storage) {
-      green = clampByte(red * 0.8f); // более насыщенный оранжевый
-    }
-
-    strip.setPixelColor(0, strip.gamma32(strip.Color(red, green, 0)));
+    strip.setPixelColor(0, strip.gamma32(strip.Color(red, 0, 0)));
   }
 
   if (fanOn) {

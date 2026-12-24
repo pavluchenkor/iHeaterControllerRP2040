@@ -1,6 +1,4 @@
 #include "control.h"
-#include "menu/menu_eeprom.h"    // Для EE_OFF_*_SESSION_COUNT констант
-#include "menu/menu_eeprom_io.h" // Для ee_read, ee_store_field
 #include "menu/menu_state.h"
 #include "session/session_counters.h"
 #include <math.h>
@@ -55,8 +53,7 @@ void DryerController::begin() {
   servoTargetAngle_ = angleClosed_;
   flapServo_.write(servoCurrentAngle_);
   flap_is_open_ = false;
-  lastServoMs = millis();
-  lastServoStepMs_ = lastServoMs;
+  lastServoStepMs_ = millis();
 
   DEBUG_I("[%d] Servo is closed angle: %d", index(), angleClosed_);
 
@@ -108,21 +105,18 @@ void DryerController::setHeaterPid(uint8_t controller, PID_Actuator kind, float 
 }
 
 void DryerController::enterAutoTuneMode_() {
-  // сохранить механику/обдув
+  // сохранить обдув; заслонка остаётся в положении, выбранном пользователем
   bak_.fan_on = fan_on_;
-  bak_.flap_is_open = flap_is_open_;
   bak_.valid = true;
 
   // зафиксировать чтобы динамика объекта не менялась
   driveFan(bak_.fan_on); //  вручную true/false
-  setServoTarget_(menu.servo_open_angle[index()], true);
 }
 
 void DryerController::leaveAutoTuneMode_() {
   if (!bak_.valid) return;
 
   driveFan(bak_.fan_on);
-  setFlapOpen(bak_.flap_is_open);
 
   bak_.valid = false;
 }
@@ -171,231 +165,187 @@ void DryerController::setServoLimits(uint8_t angleClosed, uint8_t angleOpen) {
   angleOpen_ = angleOpen;
 }
 
-void DryerController::startDrying(uint16_t tempC, uint16_t minutes) {
-  // Инкремент счетчика сессий Drying только при смене режима
-  // Если режим уже Drying, значит это обновление параметров - инкремент не нужен
-  // Счётчик пер-юнитовый: index() — номер камеры
-  if (mode_ != DryerMode::Drying) {
-    const uint16_t dryingCount = sessionCountersIncrement(menu, (uint8_t)index(), SessionCounterKind::Drying);
-    DEBUG_I("[SESSION][%d] Drying session count incremented: %u", index(), dryingCount);
-  }
+// Минимум цели воздуха; совпадает с min в menu_v2.yaml.
+static constexpr float AIR_TARGET_MIN_C = 35.0f;
+// Гистерезис взвода триггера по столу.
+static constexpr float BED_TRIG_HYST_C = 5.0f;
+// Сколько заслонка стоит на угле, который пользователь подбирает в меню.
+static constexpr uint32_t SERVO_PREVIEW_MS = 5000;
 
-  mode_ = DryerMode::Drying;
-  targetTemp_ = tempC;
-  dryModeStartMs_ = millis();
-  dryStartMs_ = 0;
-  dryTotalMs_ = (uint32_t)minutes * 60UL * 1000UL;
-  lastDryTemp_ = (float)tempC;
-  driveFan(true);
-  setFlapOpen(false);
-  DEBUG_I("[SERVO_CMD][%d] startDrying -> OPEN (immediate=0)", index());
-  POST_ERROR(ERRSEV_INFO, index(), ERRSRC_DRYING, ERRC_STATE_CHANGE, "Mode=DRYING start", (int32_t)targetTemp_);
+float DryerController::menuTemp_() const {
+  return (mode_ == DryerMode::Drying) ? menu.dry_temp[index()] : (float)menu.heat_temp[index()];
+}
+
+uint16_t DryerController::plannedMinutes_() const {
+  if (mode_ == DryerMode::Cooling) return coolMinutes_;
+  if (overrideMinutes_ > 0) return overrideMinutes_;
+  return (mode_ == DryerMode::Drying) ? menu.dry_time[index()] : menu.heat_time[index()];
+}
+
+void DryerController::beginMode_(DryerMode m, float tempC, uint16_t minutes) {
+  const bool entering = (mode_ != m);
+  mode_ = m;
+  modeStartMs_ = millis();
+  overrideTempC_ = tempC;
+  overrideMinutes_ = minutes;
+  menuTempAtStart_ = menuTemp_();
+  updateTarget_(modeStartMs_);
+
+  // Повторный старт того же режима меняет только цель и время.
+  if (!entering) return;
+  sessionCountersIncrement(menu);
+  resetVerifyHeater_(modeStartMs_, inputs_.heaterTempC);
   updatePid();
   resetPid();
 }
 
-void DryerController::startStorage(uint16_t tempC, uint8_t targetHum, bool storageByHum) {
-  // Инкремент счетчика сессий Storage только при смене режима
-  // Если режим уже Storage, значит это обновление параметров - инкремент не нужен
-  // Счётчик пер-юнитовый: index() — номер камеры
-  if (mode_ != DryerMode::Storage) {
-    const uint16_t storageCount = sessionCountersIncrement(menu, (uint8_t)index(), SessionCounterKind::Storage);
-    DEBUG_I("[SESSION][%d] Storage session count incremented: %u", index(), storageCount);
-  }
-
-  mode_ = DryerMode::Storage;
-  targetTemp_ = tempC;
-  targetHum_ = targetHum;
-  dryModeStartMs_ = 0;
-  dryStartMs_ = 0;
-  dryTotalMs_ = 0;
-  // driveHeater(true);
-  driveFan(true);
-  setFlapOpen(false);
-  DEBUG_I("[SERVO_CMD][%d] startStorage -> OPEN (immediate=0)", index());
-  POST_ERROR(ERRSEV_INFO, index(), ERRSRC_STORAGE, ERRC_STATE_CHANGE, "Mode=STORAGE start", (int32_t)targetTemp_);
-  updatePid();
-  resetPid();
+bool DryerController::startHeating(float tempC, uint16_t minutes) {
+  if (mode_ == DryerMode::Error) return false;
+  beginMode_(DryerMode::Heating, tempC, minutes);
+  POST_ERROR(ERRSEV_INFO, index(), ERRSRC_MODE, ERRC_STATE_CHANGE, "Mode=HEATING start", (int32_t)lroundf(targetTemp_));
+  return true;
 }
 
-void DryerController::startProfile(const ProfileData &prof, uint8_t startFromStage) {
-  // Инкремент счетчика сессий Profile только при смене режима
-  // Profile всегда запускается как новая сессия, но проверяем для единообразия
-  // Счётчик пер-юнитовый: index() — номер камеры
-  if (mode_ != DryerMode::Profile) {
-    const uint16_t profileCount = sessionCountersIncrement(menu, (uint8_t)index(), SessionCounterKind::Profile);
-    DEBUG_I("[SESSION][%d] Profile session count incremented: %u", index(), profileCount);
-  }
-
-  mode_ = DryerMode::Profile;
-  profileData_ = prof;
-
-  // Инициализируем состояние профиля - начинаем с RAMP (выход на температуру)
-  profileState_.currentStage = startFromStage;
-  profileState_.phase = ProfileState::Phase::Ramp;
-  profileState_.phaseStartMs = millis();
-  profileState_.rampStartTempC = inputs_.airTempC; // Запоминаем начальную температуру для RAMP
-
-  // Устанавливаем время и целевую температуру для RAMP фазы
-  if (startFromStage < prof.stageCount) {
-    targetTemp_ = prof.stages[startFromStage].holdTempC;
-    profileState_.phaseDurationMs = (uint32_t)prof.stages[startFromStage].rampSeconds * 1000UL;
-  }
-
-  driveFan(true);
-  setFlapOpen(false);
-  DEBUG_I("[PROFILE][%d] startProfile stageCount=%u startFrom=%u temp=%uC rampSec=%u", index(), prof.stageCount, startFromStage, startFromStage < prof.stageCount ? prof.stages[startFromStage].holdTempC : 0, startFromStage < prof.stageCount ? prof.stages[startFromStage].rampSeconds : 0);
-  POST_ERROR(ERRSEV_INFO, index(), ERRSRC_DRYING, ERRC_STATE_CHANGE, "Mode=PROFILE start", (int32_t)startFromStage);
-  updatePid();
-  resetPid();
+bool DryerController::startDrying(float tempC, uint16_t minutes) {
+  if (mode_ == DryerMode::Error) return false;
+  beginMode_(DryerMode::Drying, tempC, minutes);
+  POST_ERROR(ERRSEV_INFO, index(), ERRSRC_DRYING, ERRC_STATE_CHANGE, "Mode=DRYING start", (int32_t)lroundf(targetTemp_));
+  return true;
 }
 
-void DryerController::tickProfile(uint32_t nowMs) {
-  uint8_t idx = index();
-  const float air_temp = inputs_.airTempC;
+bool DryerController::finishHeatingSmooth() {
+  if (mode_ != DryerMode::Heating) return false;
+  finishHeating_(true);
+  return true;
+}
 
-  // Проверка границ текущего стейджа
-  if (profileState_.currentStage >= profileData_.stageCount) {
-    DEBUG_W("[PROFILE][%d] currentStage=%u out of bounds (count=%u), stop", idx, profileState_.currentStage, profileData_.stageCount);
-    stop();
+void DryerController::finishHeating_(bool smooth) {
+  POST_ERROR(ERRSEV_INFO, index(), ERRSRC_MODE, ERRC_STATE_CHANGE, "Heating=DONE", 0);
+  if (smooth) startCooling_();
+  else stop();
+}
+
+void DryerController::startCooling_() {
+  // Воздух мог не дойти до цели: начинать выше него нельзя, иначе
+  // «охлаждение» сначала догревало бы камеру.
+  float from = targetTemp_;
+  if (isfinite(inputs_.airTempC) && inputs_.airTempC < from) from = inputs_.airTempC;
+  const float to = (float)menu.cool_end_temp[index()];
+  if (from <= to) {
+    stop(); // остужать уже нечего
     return;
   }
+  coolFromC_ = from;
+  coolToC_ = to;
+  coolMinutes_ = menu.cool_time[index()];
+  beginMode_(DryerMode::Cooling, 0.0f, 0);
+  POST_ERROR(ERRSEV_INFO, index(), ERRSRC_MODE, ERRC_STATE_CHANGE, "Mode=COOLING start", (int32_t)lroundf(to));
+}
 
-  uint32_t elapsedMs = nowMs - profileState_.phaseStartMs;
-  ProfileStage &currStage = profileData_.stages[profileState_.currentStage];
+void DryerController::updateTarget_(uint32_t nowMs) {
+  float t;
+  if (mode_ == DryerMode::Cooling) {
+    const float totalMs = coolMinutes_ * 60000.0f;
+    const float k = (totalMs > 0.0f) ? clampf((nowMs - modeStartMs_) / totalMs, 0.0f, 1.0f) : 1.0f;
+    t = coolFromC_ + (coolToC_ - coolFromC_) * k;
+  } else {
+    const float fromMenu = menuTemp_();
+    if (fromMenu != menuTempAtStart_) overrideTempC_ = 0.0f;
+    t = (overrideTempC_ > 0.0f) ? overrideTempC_ : fromMenu;
+  }
+  // Верхняя граница важнее нижней.
+  if (t < AIR_TARGET_MIN_C) t = AIR_TARGET_MIN_C;
+  if (t > menu.air_max_temp[index()]) t = menu.air_max_temp[index()];
+  targetTemp_ = t;
+}
 
-  if (profileState_.phase == ProfileState::Phase::Ramp) {
-    // ===== RAMP ФАЗА: выход на температуру стейджа =====
-    bool rampFinished = (elapsedMs >= profileState_.phaseDurationMs);
+void DryerController::tickBedTrigger_() {
+  const float bed = inputs_.bedTempC;
+  if (!menu.bed_trig_enabled) {
+    bedRiseArmed_ = false;
+    bedFallArmed_ = false;
+    return;
+  }
+  if (!isfinite(bed)) return;
 
-    if (!rampFinished && profileState_.phaseDurationMs > 0) {
-      // Вычисляем плавную микро-цель по времени (от rampStartTempC к holdTempC)
-      float progress = (float)elapsedMs / (float)profileState_.phaseDurationMs;
-      float microTarget = profileState_.rampStartTempC + (currStage.holdTempC - profileState_.rampStartTempC) * progress;
-      targetTemp_ = (uint16_t)lroundf(microTarget);
+  const float on = (float)menu.bed_trig_on_temp;
+  const float off = (float)menu.bed_trig_off_temp;
 
-      DEBUG_T("[PROFILE][%d] RAMP: %.1f°C → %.0f°C (%.0f%%, target=%.1f°C)", idx, (double)profileState_.rampStartTempC, (double)currStage.holdTempC, (double)(progress * 100.0f), (double)microTarget);
-    } else {
-      // RAMP завершен → переход в HOLD
-      targetTemp_ = currStage.holdTempC;
-      profileState_.phase = ProfileState::Phase::Hold;
-      profileState_.phaseStartMs = nowMs;
-      profileState_.phaseDurationMs = (uint32_t)currStage.holdSeconds * 1000UL;
+  if (bed <= fminf(off, on - BED_TRIG_HYST_C)) bedRiseArmed_ = true;
+  if (bed >= ((off < on) ? fminf(off + BED_TRIG_HYST_C, on) : off + 1.0f)) bedFallArmed_ = true;
 
-      DEBUG_I("[PROFILE][%d] RAMP finished stage %u → HOLD (target=%.0f°C, %u sec)", idx, profileState_.currentStage, (double)currStage.holdTempC, currStage.holdSeconds);
+  if (bedRiseArmed_ && bed >= on) {
+    bedRiseArmed_ = false;
+    if (mode_ == DryerMode::Idle) {
+      DEBUG_W("[BED][%d] %.1fC >= %.1fC -> heating", index(), (double)bed, (double)on);
+      startHeating();
     }
-  } else if (profileState_.phase == ProfileState::Phase::Hold) {
-    // ===== HOLD ФАЗА: удержание температуры стейджа =====
-    targetTemp_ = currStage.holdTempC; // Держим целевую температуру
-
-    const float TARGET_BAND = 1.0f;
-    bool tempReached = (air_temp >= (currStage.holdTempC - TARGET_BAND));
-    bool timeExpired = (elapsedMs >= profileState_.phaseDurationMs);
-
-    DEBUG_T("[PROFILE][%d] HOLD: temp=%.1f°C target=%.0f°C reached=%d time=%u/%u", idx, (double)air_temp, (double)currStage.holdTempC, tempReached, elapsedMs / 1000, profileState_.phaseDurationMs / 1000);
-
-    if (tempReached && timeExpired) {
-      // HOLD завершен → переход к следующему стейджу или конец
-      uint8_t nextStage = profileState_.currentStage + 1;
-
-      if (nextStage < profileData_.stageCount) {
-        // Есть следующий стейдж → начинаем RAMP к нему
-        profileState_.currentStage = nextStage;
-        profileState_.phase = ProfileState::Phase::Ramp;
-        profileState_.phaseStartMs = nowMs;
-        profileState_.rampStartTempC = air_temp; // От текущей температуры
-        profileState_.phaseDurationMs = (uint32_t)profileData_.stages[nextStage].rampSeconds * 1000UL;
-
-        DEBUG_I("[PROFILE][%d] HOLD finished stage %u → RAMP to stage %u (%.0f→%.0f°C, %u sec)", idx, profileState_.currentStage - 1, nextStage, (double)air_temp, (double)profileData_.stages[nextStage].holdTempC, profileData_.stages[nextStage].rampSeconds);
-
-        // Уведомление о переходе к следующему стейджу
-        POST_ERROR(ERRSEV_INFO, idx, ERRSRC_DRYING, ERRC_STATE_CHANGE, "Profile=NEXT_STAGE", (int32_t)nextStage);
-
-        // Пишем текущий стейдж в EEPROM
-        ee_store_field(EE_OFF_START_STAGE_BY_NUMBER(idx), profileState_.currentStage + 1);
-      } else {
-        // Профиль завершен
-        DEBUG_I("[PROFILE][%d] Profile finished at stage %u", idx, profileState_.currentStage);
-        ee_store_field(EE_OFF_START_STAGE_BY_NUMBER(idx), 0);
-        stop();
-        POST_ERROR(ERRSEV_INFO, idx, ERRSRC_DRYING, ERRC_STATE_CHANGE, "Profile=DONE", 0);
-        return;
-      }
+  } else if (bedFallArmed_ && bed <= off) {
+    bedFallArmed_ = false;
+    if (mode_ == DryerMode::Heating) {
+      DEBUG_W("[BED][%d] %.1fC <= %.1fC -> finish heating", index(), (double)bed, (double)off);
+      finishHeating_(menu.cool_enabled[index()]);
     }
   }
 }
 
 void DryerController::stop() {
+  if (mode_ == DryerMode::Error) return; // аварию снимает только clearFault()
   mode_ = DryerMode::Idle;
-  dryModeStartMs_ = 0;
-  dryStartMs_ = 0;
-  dryTotalMs_ = 0;
+  targetTemp_ = 0.0f;
   driveHeater(0.0f);
-  driveFan(false);
-  setFlapOpen(false);
-  resetVerifyHeater_(millis(), inputs_.airTempC);
-  DEBUG_T("[SERVO_CMD][%d] stop -> CLOSE (immediate=0)", index());
-  DEBUG_T("DryerController::stop()[%d]", index());
+  resetVerifyHeater_(millis(), inputs_.heaterTempC);
+  // Вентилятор не трогаем: updateFanSimple() выключит его, когда нагреватель остынет.
   if (!post_err_ex(index(), ERRSRC_MODE, ERRSEV_INFO, ERRC_STATE_CHANGE, "Mode=IDLE", 0, millis())) {
     DEBUG_W("[ERRBUS] in stop() drop: Mode=IDLE");
   }
 }
 
-void DryerController::emergencyStop(bool state) {
-  fan_on_ = true;
-  driveHeater(0.0f);
-  driveFan(fan_on_);
-  setFlapOpen(true);
-  resetVerifyHeater_(millis(), inputs_.heaterTempC);
-  DEBUG_T("[SERVO_CMD][%d] stop -> OPEN (immediate=0)", index());
-  DEBUG_T("DryerController::stop()[%d]", index());
+void DryerController::clearFault() {
+  if (mode_ != DryerMode::Error) return;
+  mode_ = DryerMode::Idle;
+  stop();
 }
 
-bool DryerController::timeExpired_(uint32_t startMs, uint32_t totalMs) const { return (millis() - startMs) >= totalMs; }
-
-void DryerController::requestMode(DryerMode m, uint16_t tempC, uint16_t minutes, uint8_t hum, bool storageByHum) {
-  if (mode_ == m) {
-    // уже в нужном режиме - можно просто обновить параметры при необходимости
-    if (m == DryerMode::Drying) {
-      startDrying(tempC, minutes); // переустановит цели
-    } else if (m == DryerMode::Storage) {
-      startStorage(tempC, hum, storageByHum);
-    }
-    return;
-  }
-
-  // Сброс вотчдога нагревателя при смене режима (раньше это делал stop()).
-  // Форс-stop() убран, чтобы не слать фантомный Mode=IDLE между старым и новым режимом.
-  resetVerifyHeater_(millis(), inputs_.airTempC);
-
-  switch (m) {
-  case DryerMode::Idle:
-    stop();
-    break;
-  case DryerMode::Drying:
-    startDrying(tempC, minutes);
-    break;
-  case DryerMode::Storage:
-    startStorage(tempC, hum, storageByHum);
-    break;
-  case DryerMode::Profile:
-    // Для Profile используется startProfile() напрямую из меню
-    // Здесь обработка не требуется
-    break;
-  case DryerMode::PidAutoTune:
-    startPidAutoTune(/*targetTemp=*/tempC, /*cycles=*/5);
-    break;
-  }
+void DryerController::emergencyStop(bool state) {
+  driveHeater(0.0f);
+  driveFan(true);
+  resetVerifyHeater_(millis(), inputs_.heaterTempC);
 }
 
 void DryerController::tick() {
 
   const uint32_t nowMs = millis();
+  const uint8_t idx = index();
+
+  // Заслонка не зависит от режима: положение задаёт меню.
+  if ((int32_t)(nowMs - previewUntilMs_) >= 0) setFlapOpen(menu.flap_open[idx]);
+  updateServoSmooth();
 
   if (mode_ == DryerMode::Error) {
-    // в аварийном режиме - только вентилятор включен, всё остальное отключено
+    // в аварийном режиме - только вентилятор включен, нагрев отключен
     emergencyStop(true);
     return;
+  }
+
+  tickBedTrigger_();
+
+  const float air_temp = inputs_.airTempC;
+  const float heater_temp = inputs_.heaterTempC;
+
+  /** ===  EMERGENCY STOPS when the temperature is exceeded === */
+  if (isHeatingMode() || mode_ == DryerMode::PidAutoTune) {
+    if (air_temp >= menu.air_max_temp[idx] + 5.0f) {
+      emergencyStop(true);
+      POST_ERROR(ERRSEV_CRITICAL, idx, ERRSRC_AIR, ERRC_OVER_MAX, "Air over max", (int32_t)lroundf(air_temp));
+      return;
+    }
+    if (heater_temp >= menu.heater_max_temp[idx] + 10.0f) {
+      emergencyStop(true);
+      DEBUG_E("[STOP][%d] overheat heaterTemp=%.1fC >= max=%.1fC", idx, (double)heater_temp, (double)menu.heater_max_temp[idx]);
+      POST_ERROR(ERRSEV_CRITICAL, idx, ERRSRC_HEATER, ERRC_OVER_MAX, "Heater over max", (int32_t)lroundf(heater_temp));
+      return;
+    }
   }
 
   /** -------  AUTOPID TUNE  -------------*/
@@ -439,203 +389,68 @@ void DryerController::tick() {
       leaveAutoTuneMode_();
       autoApplied_ = true;
       driveHeater(0.0f);
-      setFlapOpen(false);
     }
     return;
-  }
-
-  /** -------  PROFILE MODE  ----------- */
-  if (mode_ == DryerMode::Profile) {
-    tickProfile(nowMs);
-    // После tickProfile мы либо остаемся в Profile, либо переходим в Idle (в tickProfile)
-    // Основная логика PID выполнится ниже
-    if (mode_ != DryerMode::Profile) {
-      return; // Профиль завершен, stop() уже вызван
-    }
-  }
-
-  const bool isDry = (mode_ == DryerMode::Drying);
-  const bool isStore = (mode_ == DryerMode::Storage);
-  const bool isProfile = (mode_ == DryerMode::Profile);
-  const float air_temp = inputs_.airTempC;
-  const float heater_temp = inputs_.heaterTempC;
-  const float air_hum = inputs_.airHumRH;
-  uint8_t idx = index();
-
-  /** ===  EMERGENCY STOPS when the temperature is exceeded === */
-  if (air_temp >= menu.air_max_temp[idx] + 5.0f) {
-    if (isDry || isStore || isProfile) {
-      emergencyStop(true);
-      POST_ERROR(ERRSEV_CRITICAL, idx, ERRSRC_AIR, ERRC_OVER_MAX, "Air over max", (int32_t)lroundf(air_temp));
-      return;
-    }
-  }
-  if (heater_temp >= menu.heater_max_temp[idx] + 10.0f) {
-    if (isDry || isStore || isProfile) {
-      emergencyStop(true);
-      DEBUG_E("[STOP][%d] overheat heaterTemp=%.1fC >= max=%.1fC", idx, (double)heater_temp, (double)menu.heater_max_temp[idx]);
-      POST_ERROR(ERRSEV_CRITICAL, idx, ERRSRC_HEATER, ERRC_OVER_MAX, "Heater over max", (int32_t)lroundf(heater_temp));
-      return;
-    }
-  }
-  if (isDry || isStore || isProfile) {
-  }
-
-  if (!isStore) updateFanSimple(inputs_.heaterTempC);
-
-  float air_target = NAN;
-  uint32_t openTimeMs = (uint32_t)menu.servo_time_open[idx] * 1000UL;
-  uint32_t closeTimeMs = (uint32_t)menu.servo_time_closed[idx] * 1000UL;
-
-  // switching from drying to storage with parameter transfer
-  if (isDry && dryStartMs_ != 0 && timeExpired_(dryStartMs_, dryTotalMs_)) {
-    DEBUG_E("to Storage");
-    uint32_t elapsed = nowMs - dryStartMs_;
-    int32_t remain = (int32_t)dryTotalMs_ - (int32_t)elapsed;
-
-    DEBUG_T("[CHK][%u] drying done edge: now=%lu start=%lu total=%lu elapsed=%lu remain=%ld", (unsigned long)nowMs, (unsigned long)dryStartMs_, (unsigned long)dryTotalMs_, (unsigned long)elapsed, (long)remain);
-
-    DEBUG_T("[CHK][%d] storage_auto=%d hum_prio=%d storage_temp=%u dry_temp=%.1f pct=%u", idx, (int)menu.storage_auto[idx], (int)menu.storage_hum_priority[idx], (unsigned)menu.storage_temp[idx], (double)menu.dry_temp[idx], (unsigned)menu.storage_dry_temp_by_dry_temp[idx]);
-
-    if (menu.storage_auto[idx]) {
-      // 1) Целевая температура хранения
-      storageTemp_ = storageTargetByTemperature(idx);
-
-      // 2) Целевая влажность и режим приоритета
-      uint8_t targetHum = (uint8_t)menu.storage_hum[idx];
-      bool storageByHum = menu.storage_hum_priority[idx];
-
-      DEBUG_I("[MODE][%d] Drying finished -> startStorage(T=%uC, RH=%u%%, byHum=%d)", index(), storageTemp_, targetHum, storageByHum);
-
-      // Уведомление о завершении сушки перед переходом в Storage
-      POST_ERROR(ERRSEV_INFO, idx, ERRSRC_DRYING, ERRC_STATE_CHANGE, "Drying=DONE", 0);
-
-      dryStartMs_ = 0;
-      dryTotalMs_ = 0;
-
-      startStorage(storageTemp_, targetHum, storageByHum);
-      return;
-    } else {
-      // Уведомление о завершении сушки без перехода в Storage
-      POST_ERROR(ERRSEV_INFO, idx, ERRSRC_DRYING, ERRC_STATE_CHANGE, "Drying=DONE", 0);
-      stop();
-      DEBUG_I("[STOP DRYING][%d] STOP DRYING", index());
-      return;
-    }
   }
 
   updateFanSimple(heater_temp);
-  rhPush(air_hum, nowMs); // раз в RH_SAVE_PERIOD_MS
 
-  // complete tick if not drying or storage
-  if (!(isDry || isStore || isProfile)) {
-    setFlapOpen(false);
-    updateServoSmooth();
-    return;
-  }
+  if (!isHeatingMode()) return;
 
-  // === SMART SERVO CONTROL ===
-  const bool smart_servo = menu.servo_smart_mode[idx];
-  if (smart_servo && dryStartMs_) {
-    updateDamperByTrend(nowMs);
-  } else if (dryStartMs_) {
-    // Флаг flap_is_open_ здесь НЕ пишем — только командуем серве (setFlapOpen).
-    // Состояние обновится по прибытию в конечную позицию (updateFlapStateAtPosition_),
-    // и от этого же момента стартует окно таймера.
-    updateServoTimers_(nowMs, openTimeMs, closeTimeMs);
-  }
-
-  // === HEATER CASCADED PID CONTROL BY MODE ===
-  if (mode_ == DryerMode::Drying) {
-    air_target = targetTemp_;
-  } else if (mode_ == DryerMode::Profile) {
-    // Profile: targetTemp_ уже установлена в tickProfile с учетом HOLD/RAMP
-    air_target = targetTemp_;
-    DEBUG_T("[PROFILE][%d] PID: target=%.0f°C current=%.1f°C", idx, (double)air_target, (double)air_temp);
-  } else if (mode_ == DryerMode::Storage) {
-    if (menu.storage_hum_priority[idx]) {
-      storageControlByHumidity(nowMs, air_hum, idx);
-      if (storageHeating_) {
-        air_target = storageTargetByTemperature(idx);
-        updateFanSimple(inputs_.heaterTempC);
-        DEBUG_I("[MODE][%d] Storage: control=HUM, heating=1, "
-                "(storageTemp=%.1fC RH=%.1f%% targetRH=%u%% hystRH=%u%%)",
-                idx, (double)air_target, (double)air_hum, (unsigned)menu.storage_hum[idx], (unsigned)menu.storage_rh_hyst[idx]);
-      } else {
-        air_target = NAN; // греем = off
-        if (heater_temp < 80.0f) {
-          fan_on_ = false;
-          driveFan(fan_on_);
-        }
-        DEBUG_I("[MODE][%d] Storage: control=HUM, heating=0, air_target=OFF "
-                "(storageTemp=%.1fC RH=%.1f%% targetRH=%u%% hystRH=%u%%)",
-                idx, (double)air_target, (double)air_hum, (unsigned)menu.storage_hum[idx], (unsigned)menu.storage_rh_hyst[idx]);
-      }
-    } else {
-      air_target = storageTargetByTemperature(idx);
-      updateFanSimple(inputs_.heaterTempC);
-      DEBUG_I("[MODE][%d] Storage: control=TEMP targetTemp_DRY=%.1fC storageTemp=%.1fC", idx, (double)targetTemp_, (double)air_target);
+  // === TIMER ===
+  const uint16_t minutes = plannedMinutes_();
+  // 0 минут — без ограничения: до СТОП или триггера по столу. Только у подогрева:
+  // у сушки min: 1 в меню, у охлаждения min: 30.
+  const bool unlimited = (mode_ == DryerMode::Heating && minutes == 0);
+  if (!unlimited && (nowMs - modeStartMs_) >= (uint32_t)minutes * 60000UL) {
+    switch (mode_) {
+    case DryerMode::Heating:
+      finishHeating_(menu.cool_enabled[idx]);
+      break;
+    case DryerMode::Drying:
+      POST_ERROR(ERRSEV_INFO, idx, ERRSRC_DRYING, ERRC_STATE_CHANGE, "Drying=DONE", 0);
+      stop();
+      break;
+    default:
+      POST_ERROR(ERRSEV_INFO, idx, ERRSRC_MODE, ERRC_STATE_CHANGE, "Cooling=DONE", 0);
+      stop();
+      break;
     }
-  }
-
-  // if there is no target, turn off the heating and exit
-  if (!isfinite(air_target)) {
-    driveHeater(0);
     return;
   }
 
-  uint32_t dt_ms = nowMs - pidPrevMs_;
+  // Нет данных обязательного датчика — не греть. Ошибку публикует readDryerInputs().
+  if (!isfinite(air_temp) || !isfinite(heater_temp)) {
+    driveHeater(0.0f);
+    return;
+  }
 
   // === synchronization of PID calculation frequency ===
-  if ((uint32_t)(nowMs - pidPrevMs_) < pidUpdateIntervalMs_) {
-    updateServoSmooth();
-    DEBUG_T("[PIDGATE][%d] now=%lu prev=%lu int=%lu Δ=%lu", index(), (unsigned long)nowMs, (unsigned long)pidPrevMs_, (unsigned long)pidUpdateIntervalMs_, (unsigned long)(nowMs - pidPrevMs_));
+  if ((uint32_t)(nowMs - pidPrevMs_) < pidUpdateIntervalMs_) return;
+  pidPrevMs_ = nowMs;
+  const float nowSec = nowMs / 1000.0f;
+
+  /** === PID cascade === */
+  updateTarget_(nowMs);
+  const float air_target = targetTemp_;
+  float deltaC = menu.delta_c[idx]; // общая дельта по температуре
+  if (menu.heater_delta_is_percent[idx]) deltaC = air_target * deltaC / 100.0f;
+  if (air_target + deltaC > menu.heater_max_temp[idx]) deltaC = menu.heater_max_temp[idx] - air_target;
+
+  heater_setpoint_ = computeHeaterTargetFromAir(air_temp, heater_temp, air_target, deltaC, nowSec);
+  if (heater_setpoint_ > menu.heater_max_temp[idx]) heater_setpoint_ = menu.heater_max_temp[idx];
+
+  const float duty01 = runHeaterInnerPID_ToDuty01(heater_temp, heater_setpoint_, nowSec, menu.heater_max_temp[idx]);
+
+  if (verifyHeaterUpdate_(nowMs, heater_temp, heater_setpoint_, duty01, idx)) {
+    driveHeater(0.0f);
     return;
   }
 
-  float dt_s = dt_ms * 0.001f;
-  pidPrevMs_ = nowMs;
-  const float nowSec = nowMs / 1000.0f;
-  DEBUG_T("[PID][%d] update, dt = %.3f s", index(), (double)dt_s);
-
-  /** === PID cascade === */
-  float deltaC = menu.delta_c[idx]; // общая дельта по температуре
-  bool delta_is_percent = menu.heater_delta_is_percent[idx];
-
-  if (delta_is_percent) deltaC = air_target * deltaC / 100.0f;
-  deltaC = (targetTemp_ + deltaC <= menu.heater_max_temp[idx]) ? deltaC : menu.heater_max_temp[idx] - targetTemp_;
-
-  heater_setpoint_ = computeHeaterTargetFromAir(air_temp, heater_temp, air_target, deltaC, nowSec);
-
-  heater_setpoint_ = heater_setpoint_ < menu.heater_max_temp[idx] ? heater_setpoint_ : menu.heater_max_temp[idx];
-
-  uint8_t heatingBoostBand = 5;
-  // if (air_temp + heatingBoostBand <= air_target) heater_setpoint_ = air_target + deltaC;
-
-  // heater_setpoint_ = 75.0f;
-  // DEBUG_W("heater_setpoint_=%.2f", (double)heater_setpoint_);
-  float duty01 = runHeaterInnerPID_ToDuty01(heater_temp, heater_setpoint_, nowSec, menu.heater_max_temp[idx]);
-  // DEBUG_W("tick  --------------duty01:   %.2f", (double)duty01);
-
-  bool inProfileRamp = (mode_ == DryerMode::Profile &&
-                        profileState_.phase == ProfileState::Phase::Ramp);
-  if (!inProfileRamp && verifyHeaterUpdate_(nowMs, heater_temp, heater_setpoint_, duty01, idx)) return;
-
-  // sinInc += 0.001f;
-  // if (sinInc >= 2*M_PI) sinInc -= 2*M_PI;
-  // duty01 = 0.5f*(sinf(sinInc)+1.0f);
-
   driveHeater(duty01);
-  updateServoSmooth();
-  if (millis() - lastDryLog < 250) return;
-  lastDryLog = millis();
-  //=== TIMER ===
-  if (dryStartMs_ == 0 && isDry) {
-    const float err = targetTemp_ - air_temp;
-    const bool onTargetNow = fabsf(err) <= TARGET_BAND_C;
-    if (onTargetNow) dryStartMs_ = nowMs;
-  }
-  DEBUG_T("dryStartMs_ %d", dryStartMs_);
+
+  if (nowMs - lastPidLogMs_ < 250) return;
+  lastPidLogMs_ = nowMs;
   DEBUG_OP("[%d] AirT:%.1f→%.1fC(e:%.1f) [aP:%.2f aI:%.2f aD:%.2f aGm:%.3f]"
            " HeatT:%.1f→%.1fC(e:%.1f) [hP:%.2f hI:%.2f hD:%.2f hGm:%.3f] duty:%.0f%%",
            idx, (double)air_temp, (double)air_target, (double)(air_target - air_temp), (double)pid_air_.proportional, (double)pid_air_.integral, (double)pid_air_.deriv, (double)pid_air_.gain_multiplier, (double)heater_temp, (double)heater_setpoint_, (double)(heater_setpoint_ - heater_temp), (double)pid_heater_.proportional, (double)pid_heater_.integral, (double)pid_heater_.deriv,
@@ -661,68 +476,6 @@ float DryerController::runHeaterInnerPID_ToDuty01(float heater_temp, float heate
 }
 
 
-void DryerController::storageControlByHumidity(uint32_t nowMs, float air_hum, uint8_t idx) {
-  if (!isfinite(air_hum)) return;
-
-  // целевые значения из меню
-  const float rhTarget = (float)menu.storage_hum[idx];                       // целевая RH, %
-  const float rhHyst = (float)menu.storage_rh_hyst[idx];                     // гистерезис, %
-  const uint32_t holdMs = (uint32_t)menu.storage_min_hold_sec[idx] * 1000UL; // сек -> мс
-
-  DEBUG_E("nowMs=%u, storageLastToggleMs_=%u, nowMs-storageLastToggleMs=%u holdMs=%u", nowMs, storageLastToggleMs_, nowMs - storageLastToggleMs_, holdMs);
-
-  // антидребезг по времени
-  if (nowMs - storageLastToggleMs_ < holdMs) return;
-  // DEBUG_E("--------------->");
-
-  if (!storageHeating_) {
-    if (air_hum >= rhTarget + rhHyst) {
-      storageHeating_ = true;
-      storageLastToggleMs_ = nowMs;
-      if (lastStorageOnMs_ == 0) {
-        lastStorageOnMs_ = storageLastToggleMs_;
-      }
-    }
-  } else {
-    // if (air_hum <= rhTarget - rhHyst) {
-    if (nowMs - lastStorageOnMs_ > 3 * 60 * 1000) needHeatingBoost_ = true;
-    if (air_hum <= rhTarget) {
-      storageHeating_ = false;
-      if (needHeatingBoost_) {
-        needHeatingBoost_ = false;
-        lastStorageOnMs_ = 0;
-      }
-      storageLastToggleMs_ = nowMs;
-    }
-  }
-}
-
-// Calculate the target air temperature for storage based on temperature
-float DryerController::storageTargetByTemperature(uint8_t idx) {
-  // false = абсолютная; true = % от T сушки
-  const bool byPercent = menu.storage_dry_temp_mode[idx];
-  const bool autoDry = menu.storage_auto_dry[idx];
-
-  float t_air = 0.0f;
-  if (byPercent) {
-    const uint8_t pct = menu.storage_dry_temp_by_dry_temp[idx]; // % от T сушки
-    t_air = lastDryTemp_ * (pct / 100.0f);
-  } else {
-    t_air = (float)menu.storage_temp[idx]; // абсолютная T из меню
-  }
-
-  if (needHeatingBoost_) {
-    t_air = lastDryTemp_;
-    DEBUG_E("Heating Boost targetTemp_ = %d", lastDryTemp_);
-  }
-
-  const float lo = 35.0f; // минимум цели воздуха; совпадает с min в menu_v2.yaml
-  const float hi = menu.air_max_temp[idx];
-  if (t_air < lo) t_air = lo;
-  if (t_air > hi) t_air = hi;
-  return t_air;
-}
-
 void DryerController::applyServoFromMenu(uint8_t idx, bool apply_now) {
   auto clamp = [](int v) { return v < 0 ? 0 : (v > 180 ? 180 : v); };
   int c = clamp(menu.servo_closed_angle[idx]);
@@ -734,7 +487,7 @@ void DryerController::applyServoFromMenu(uint8_t idx, bool apply_now) {
 void DryerController::driveHeater(float power01) {
   lastDuty01_ = clampf(power01, 0.0f, 1.0f);
 
-  if (mode_ != DryerMode::Drying && mode_ != DryerMode::Storage && mode_ != DryerMode::Profile && mode_ != DryerMode::PidAutoTune) power01 = 0.0f;
+  if (!isHeatingMode() && mode_ != DryerMode::PidAutoTune) power01 = 0.0f;
   if (power01 < 0.0f) power01 = 0.0f;
   if (power01 > 1.0f) power01 = 1.0f;
 
@@ -867,9 +620,7 @@ void DryerController::updateServoSmooth() {
 
   DEBUG_T("[SERVO_STEP][%d] %d -> %d (tgt=%d, step=%d)", index(), before, servoCurrentAngle_, servoTargetAngle_, step);
 
-  // Состояние заслонки меняется только по прибытию в конечную позицию:
-  // окна open/close таймеров отсчитываются от ПОЛНОГО открытия/закрытия,
-  // время хода сервы окна не съедает.
+  // Состояние заслонки меняется только по прибытию в конечную позицию.
   if (servoCurrentAngle_ == servoTargetAngle_) updateFlapStateAtPosition_();
 }
 
@@ -880,225 +631,18 @@ void DryerController::updateFlapStateAtPosition_() {
   else return; // промежуточное положение (preview произвольного угла) — не меняем
   if (newOpen != flap_is_open_) {
     flap_is_open_ = newOpen;
-    lastServoMs = millis(); // окно таймера стартует от полного открытия/закрытия
     DEBUG_T("[SERVO_STATE][%d] flap=%s at angle %d", index(), newOpen ? "OPEN" : "CLOSED", servoCurrentAngle_);
   }
-}
-
-void DryerController::setFlapLevel(float level01) {
-  if (level01 < 0.0f) level01 = 0.0f;
-  if (level01 > 1.0f) level01 = 1.0f;
-  int angle = angleClosed_ + (int)((angleOpen_ - angleClosed_) * level01 + 0.5f);
-  setServoTarget_(angle, /*immediate=*/false);
 }
 
 void DryerController::previewServoAngle(uint8_t angle) {
   DEBUG_T("[PREVIEWSERVOANGLE][%d] angle = %u", index(), angle);
   setServoTarget_(angle, /*immediate=*/true);
+  previewUntilMs_ = millis() + SERVO_PREVIEW_MS; // затем tick() вернёт положение из меню
 }
-
-void DryerController::updateServoTimers_(uint32_t nowMs, uint32_t openTimeMs, uint32_t closeTimeMs) {
-  // Страховка: интерпретация нулевых таймеров
-  //  - openTimeMs == 0  → держим ЗАКРЫТО (если close>0)
-  //  - closeTimeMs == 0 → держим ОТКРЫТО (если open>0)
-  if (openTimeMs == 0 && closeTimeMs > 0) {
-    if (flap_is_open_) {
-      DEBUG_T("[SERVO_CMD][%d] TIMER force CLOSE (openTime=0)", index());
-      setFlapOpen(false);
-    }
-  } else if (closeTimeMs == 0 && openTimeMs > 0) {
-    if (!flap_is_open_) {
-      DEBUG_T("[SERVO_CMD][%u] TIMER force OPEN (closeTime=0)", index());
-      setFlapOpen(true);
-    }
-  } else {
-    // В один тик допускаем только один переход
-    if (flap_is_open_) {
-      if (openTimeMs > 0 && (nowMs - lastServoMs) >= openTimeMs) {
-        DEBUG_T("[SERVO_CMD][%u] TIMER close (immediate=0)", index());
-        setFlapOpen(false);
-      }
-    } else { // закрыто
-      if (closeTimeMs > 0 && (nowMs - lastServoMs) >= closeTimeMs) {
-        DEBUG_T("[SERVO_CMD][%d] TIMER open (immediate=0)", index());
-        setFlapOpen(true);
-      }
-    }
-  }
-}
-
-
-// ---- ring ops RH_SAVE_PERIOD_MS ----
-void DryerController::rhPush(float rh, uint32_t nowMs) {
-  if (nowMs < rhRing_.nextPushMs) return;
-  rhRing_.nextPushMs = nowMs + RH_SAVE_PERIOD_MS;
-
-  // float T = inputs_.airTempC;
-  // float es_kPa = 0.61094f * expf(17.625f * T / (T + 243.04f)); // kPa
-  // float e_kPa  = (rh * 0.01f) * es_kPa;                        // kPa
-  // float ah     = 2.1674f * e_kPa / (273.15f + T);              // g/m^3
-
-  // rhRing_.buf[rhRing_.head] = ah;
-  rhRing_.buf[rhRing_.head] = rh;
-
-  rhRing_.head = (rhRing_.head + 1) % RH_HISTORY_LEN;
-  if (rhRing_.count < RH_HISTORY_LEN) rhRing_.count++;
-}
-
-RhTrend rh_trend_linear(const RhRing &r, int N) {
-  RhTrend out{0, 0, 0, 0};
-  if (r.count < 2) return out;
-  if (N > r.count) N = r.count;
-  if (N < 2) return out;
-
-  // x равномерная сетка по минутам: 0, Δt, 2Δt, ... (от старого к новому)
-  const double dt_min = (double)RH_SAVE_PERIOD_MS / 60000.0;
-
-  // Суммы для линрегрессии
-  double Sx = 0, Sy = 0, Sxx = 0, Sxy = 0, Syy = 0;
-
-  // сбор статистик для линейной регрессии по методу наименьших квадратов
-  // Идём от старого к новому: старый = N-1, новый = 0
-  for (int k = 0; k < N; ++k) {
-    int idx = (r.head - N + k + RH_HISTORY_LEN) % RH_HISTORY_LEN;
-    double x = k * dt_min; // минуты с равным шагом
-    double y = r.buf[idx];
-    Sx += x;
-    Sy += y;
-    Sxx += x * x;
-    Sxy += x * y;
-    Syy += y * y;
-  }
-
-  double denom = N * Sxx - Sx * Sx;
-  if (denom == 0.0) return out;
-  double a = (N * Sxy - Sx * Sy) / denom; // slope в %RH/мин
-  double b = (Sy - a * Sx) / N;
-
-  // коэффициент детерминации
-  //  •	R^2 = 1.0 → идеальная прямая линия, все точки лежат точно на ней.
-  //  •	R^2 \approx 0.8-0.9 → линия хорошо объясняет тренд.
-  //  •	R^2 \approx 0.2-0.3 → данные шумные, линия почти ничего не объясняет.
-  //  •	R^2 = 0 → линия не лучше, чем просто среднее значение.
-  double ss_tot = Syy - (Sy * Sy) / N;
-  double ss_res = 0.0;
-  for (int k = 0; k < N; ++k) {
-    int idx = (r.head - N + k + RH_HISTORY_LEN) % RH_HISTORY_LEN;
-    double x = k * dt_min;
-    double y = r.buf[idx];
-    double yhat = a * x + b;
-    double e = y - yhat;
-    ss_res += e * e;
-  }
-  double r2 = (ss_tot <= 1e-12) ? 0.0 : fmax(0.0, 1.0 - ss_res / ss_tot);
-
-  // ATR (средняя |Δ|, приведённая к %/мин)
-  double atr_sum = 0.0;
-  for (int k = 1; k < N; ++k) {
-    int i2 = (r.head - N + k + RH_HISTORY_LEN) % RH_HISTORY_LEN;
-    int i1 = (r.head - N + k - 1 + RH_HISTORY_LEN) % RH_HISTORY_LEN;
-    atr_sum += fabs((double)r.buf[i2] - (double)r.buf[i1]);
-  }
-  double avg_step = atr_sum / (N - 1); // %RH за шаг
-  double atr_per_min = (dt_min > 0) ? (avg_step / dt_min) : 0.0;
-
-  // R² ≈ 1 → данные почти идеально лежат на линии - тренд надёжный. Используется как фильтр доверия
-  // R² ≈ 0 → данные хаотичны, линии доверять нельзя (шум, перелом). Используется как фильтр доверия
-  // Если |slope| < 0.5·ATR - плато.
-  // Если |slope| > 1.5·ATR - явный тренд.
-  out.slope_per_min = (float)a;
-  out.r2 = (float)r2;
-  out.atr_per_min = (float)atr_per_min;
-  out.npts = N;
-  return out;
-}
-
-// ---- решения по тренду ----
-// static inline float thr_up(const RhTrend& tr, const TrendCfg& c){
-//   return fmaxf(c.slope_hard_min, c.atr_up_k * tr.atr_per_min);
-// }
-// static inline float thr_plateau(const RhTrend& tr, const TrendCfg& c){
-//   return fmaxf(0.01, c.atr_plateau_k * tr.atr_per_min);
-// }
-
-TrendPhase DryerController::decideByTrend(const RhTrend &tr) const {
-  if (tr.npts < trendCfg_.min_points) return TrendPhase::Unknown;
-
-  // Нормализованный наклон по шуму (SNR): Z = slope / max(ATR, floor)
-  const float S = tr.slope_per_min;                             // %RH/мин
-  const float ATR = fmaxf(tr.atr_per_min, trendCfg_.atr_floor); // %RH/мин
-  // const float Z    = S / ATR;
-  const float Z = S;
-
-  // Ассиметричные пороги по направлению тренда, не зависят от OPEN/CLOSED
-  const float z_up = trendCfg_.z_thr_rise;
-  const float z_down = trendCfg_.z_thr_fall;
-
-  if (S > 0 && S >= z_up) return TrendPhase::Rising;
-  if (S < 0 && S <= -z_down) return TrendPhase::Falling;
-  return TrendPhase::Plateau;
-}
-
-const char *DryerController::phaseToStr(TrendPhase p) {
-  switch (p) {
-  case TrendPhase::Rising:
-    return "Rising";
-  case TrendPhase::Falling:
-    return "Falling";
-  case TrendPhase::Plateau:
-    return "Plateau";
-  default:
-    return "Unknown";
-  }
-}
-
-void DryerController::updateDamperByTrend(uint32_t nowMs) {
-  if (nowMs < trendCfg_.nextWin) return;
-  trendCfg_.nextWin = nowMs + RH_TREND_UPDATE_MS;
-
-  RhTrend tr = rh_trend_linear(rhRing_, RH_TREND_POINTS);
-  TrendPhase cur = decideByTrend(tr);
-
-  DEBUG_E("\t\t\t\t\t\t\t\t\t\tslope:%.4f, r2:%.2f, ATR:%.2f, servo:%s, prev:%s, cur:%s", tr.slope_per_min, tr.r2, tr.atr_per_min, flap_is_open_ ? "OPEN" : "CLOSED", phaseToStr(prevPhase_), phaseToStr(cur));
-
-  if (stateSinceMs_ == 0) stateSinceMs_ = nowMs;
-
-  const uint32_t MIN_OPEN_MS = 40UL * 1000UL;
-  const uint32_t MIN_CLOSED_MS = 60UL * 1000UL;
-
-  const bool canOpen = (!flap_is_open_) && ((nowMs - stateSinceMs_) >= MIN_CLOSED_MS);
-  const bool canClose = (flap_is_open_) && ((nowMs - stateSinceMs_) >= MIN_OPEN_MS);
-
-  switch (cur) {
-  case TrendPhase::Rising:
-    flap_want_open_ = false;
-    break;
-  case TrendPhase::Falling:
-    flap_want_open_ = false;
-    break;
-  case TrendPhase::Plateau:
-    if (prevPhase_ == TrendPhase::Rising) flap_want_open_ = true;
-    if (prevPhase_ == TrendPhase::Falling) flap_want_open_ = true;
-    if (prevPhase_ == TrendPhase::Unknown) flap_want_open_ = false;
-    break;
-
-  default:
-    break;
-  }
-
-  if (flap_want_open_ && !flap_is_open_ && canOpen) {
-    setFlapOpen(true);
-    // setFlapLevel(fabsf(tr.slope_per_min));
-    stateSinceMs_ = nowMs;
-  } else if (!flap_want_open_ && flap_is_open_ && canClose) {
-    setFlapOpen(false);
-    stateSinceMs_ = nowMs;
-  }
-  prevPhase_ = cur;
-}
-
 
 void DryerController::startPidAutoTune(uint16_t targetTemp, uint8_t cycles, AutoTuneTarget which, float bandC, float power01) {
+  if (mode_ == DryerMode::Error) return;
   DEBUG_E("[PID][AUTO][%d] start: target=%.1fC cycles=%u sensor=%s band=%.1fC maxPower=%.0f%%", index(), (double)targetTemp, (unsigned)cycles, (which == AutoTuneTarget::HeaterTemp) ? "Heater" : "Air", (double)bandC, (double)(power01 * 100.0f));
 
   auto_ = PidAutoState{}; // сброс

@@ -125,11 +125,6 @@ bool sendUartClaimStart();
 void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::UartFrameHeader &header);
 
 /**
- * @brief Обработчик Profile команд от ESP32
- */
-void handleUartProfileCommand(const idryer::UartProfilePayload &payload, const idryer::UartFrameHeader &header);
-
-/**
  * @brief Обработчик Hello/HelloAck сообщений
  */
 void handleUartHello(const idryer::UartHelloPayload &payload, const idryer::UartFrameHeader &header);

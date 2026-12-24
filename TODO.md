@@ -30,14 +30,15 @@ Results 2026-12-22, board without peripherals, only thermistors connected:
 - [x] WS2812 strip GPIO25: red, green, blue, white.
 - [ ] One USB hang after `i2c`. Not reproduced, cause not found.
 
-## 2. Menu code
+## 2. Menu code — done
 
-- Generate the menu code: `python3 src/menu/generator/gen_menu_v2.py src/menu/menu_v2.yaml --out src/menu --num-units 1 --magic 0x48545231`.
-- Remove the code that reads the old menu fields: storage, profile, presets, servo timers, units count, controller choice.
-- Write the menu callbacks: `stop_all`, `start_heating`, `finish_heating_smooth`, `start_drying`, `flap_set`.
-- Block the writes to `heat_session_count` and `heat_hours` from the menu and from UART. Only the firmware writes them.
+- If you change the set, order or `vtype` of the saved fields, increase `--magic` by 1. The current value is `0x48545232`.
+- Test on the board: first start with a settings reset, menu read and write through UART, write protection of `heat_session_count` and `heat_hours`.
 
 ## 3. Modes
+
+- [x] Implemented in `src/controller/control.cpp` and tested in a simulation on a computer.
+- [ ] Test on the board: heating, STOP, time, cooling, bed trigger, PID autotune.
 
 States: IDLE, HEATING, DRYING, COOLING, ERROR.
 
@@ -64,13 +65,13 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 ## 4. Sensors and errors
 
 - T1 heater and T2 air: open or short is CRITICAL, as now.
-- T3 bed: open or short is an error and a stop only when `bed_trig_enabled` is on.
+- T3 bed: open or short is an error and a stop only when `bed_trig_enabled` is on. Done, test on the board.
 - SHT31: optional. Select its use.
 - Air quality sensor: select the sensor model. Then set the units and the ranges of `aq_on_threshold` and `aq_off_threshold`.
 
 ## 5. Flap
 
-- `flap_open` moves the servo to `servo_open_angle` or `servo_closed_angle`. After a reboot the flap is closed.
+- `flap_open` moves the servo to `servo_open_angle` or `servo_closed_angle`. After a reboot the flap is closed. Done, test on the board.
 - `aq_smart_mode` on: the air quality sensor controls the flap. The firmware ignores manual changes, and `flap_open` shows the actual position.
 - `aq_smart_mode` on: open above `aq_on_threshold`, close below `aq_off_threshold`, keep open for at least `aq_min_filter_time` minutes.
 
@@ -96,6 +97,8 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 ## 7. Notification and counters
 
 - At each start of HEATING and DRYING, send a WARNING event: "Turn on the bed at <T> °C". Check how the portal turns events into push messages. A new event type needs a change of `mqtt_contract.yaml` in `idryer-core`.
+- The counters are done, test on the board.
+- `WorkTimeCounter` writes the EEPROM each minute. Each write erases the same flash sector. Write less often. The same applies to `iDryerControllerV2`.
 - `heat_session_count`: +1 at each entry to HEATING, DRYING or COOLING.
 - `heat_hours`: hours while any of these modes is active.
 

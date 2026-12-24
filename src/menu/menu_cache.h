@@ -8,7 +8,7 @@
 
 #define MENU_MAX_UNITS 1
 
-// Total menu items: 201, with values: 115
+// Total menu items: 113, with values: 88
 
 // Значение одного элемента меню
 union MenuValue {
