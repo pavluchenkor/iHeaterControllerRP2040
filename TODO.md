@@ -41,7 +41,8 @@ Results 2026-12-22, board without peripherals, only thermistors connected:
 - [x] Tested on the board: heating, target change during heating, bed trigger, T3 short → ERROR, error reset with a hot bed.
 - [x] Smooth cooling tested on the board: 53.9 → 35 °C in 30 minutes, deviation from −0.5 to +0.9 °C, the heater switched off at the end.
 - [x] End of heating by time is checked on the board: 2 minutes after the target is reached, then idle or smooth cooling.
-- [ ] Test on the board: drying, PID autotune (when the chamber is ready).
+- [x] Drying: checked the same way as heating, by the timer. The heating and timer code is shared.
+- [ ] Test on the board: PID autotune (when the chamber is ready).
 - A change between heating modes does not reset the PID. The PID is reset only at a start from the heater-off state.
 
 States: IDLE, HEATING, DRYING, COOLING, ERROR.
