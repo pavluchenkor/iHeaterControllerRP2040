@@ -19,6 +19,17 @@ Do this before any code change. Defects of the board must not look like firmware
    - `led`: the strip shows red, green, blue, white.
 4. Record the results and the found defects in this file.
 
+Results 2026-12-22, board without peripherals, only thermistors connected:
+- [x] Boot, USB, `reboot`: work.
+- [x] T1, T2, T3: 24.5…26 °C at room temperature.
+- [x] I2C: the bus does not hang. No SHT31, no error.
+- [x] Fan GPIO10: turns on and off.
+- [x] Heater GPIO9: heats.
+- [x] SHT31 `0x44`: reads.
+- [x] Servo GPIO11: moves 20°↔50°.
+- [x] WS2812 strip GPIO25: red, green, blue, white.
+- [ ] One USB hang after `i2c`. Not reproduced, cause not found.
+
 ## 2. Menu code
 
 - Generate the menu code: `python3 src/menu/generator/gen_menu_v2.py src/menu/menu_v2.yaml --out src/menu --num-units 1 --magic 0x48545231`.
@@ -90,10 +101,16 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 
 ## 8. Link, portal, app
 
-- Select the device type and the OTA product ID. This needs a change of `mqtt_contract.yaml` in `idryer-core`.
+- Add a profile with the `heater` type and a cooling mode to `mqtt_contract.yaml`. Product IDs: `iheater_controller` (controller), `iheater_controller_link` (link).
+- Send the `Heater` type in Hello. The firmware sends `Dryer` now.
 - Build iDryer Link for iHeater with this menu and `version.h`. Link compares its major version with the controller major version.
 - Add iHeater to the portal and the app: modes, menu, OTA, flasher-portal.
-- Printer integration through the link: the printer sends the chamber temperature to `heat_temp`.
+- Heating from the printer. The link makes the decision (see the `idryer-link` TODO). The controller does this:
+  - The printer temperature applies to the current heating only. `heat_temp` does not change.
+  - While the printer controls the heating, the bed trigger does not operate.
+  - The link connection is lost → heat for `printer_wait_min` more minutes. Then start smooth cooling if it is enabled, or stop.
+  - Manual heating continues when the connection is lost.
+  - STOP is effective until the next print.
 
 ## 9. Publication
 

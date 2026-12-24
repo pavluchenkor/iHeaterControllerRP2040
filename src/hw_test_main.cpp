@@ -5,8 +5,10 @@
 // термисторы T1..T3, SHT31), дальше ждёт команды в мониторе порта. `h` — список команд.
 //
 // Нагреватель включается только на время (по умолчанию HW_TEST_HEATER_S,
-// не больше HW_TEST_HEATER_MAX_S) и гасится раньше, если термистор нагревателя
-// T1 показал больше HW_TEST_HEATER_MAX_C или ушёл в обрыв/КЗ.
+// не больше HW_TEST_HEATER_MAX_S) или без ограничения по времени (`heater inf`).
+// Нагрев по времени гаснет, если T1 показал HW_TEST_HEATER_MAX_C или выше.
+// У `heater inf` порога по температуре нет: T1 и T2 только печатаются.
+// Обрыв или КЗ T1 выключает нагрев в обоих режимах.
 
 #include "configuration.h"     // модели и подтяжки термисторов
 #include "hardware/pins.h"     // пины платы
@@ -61,8 +63,8 @@ extern "C" {
 namespace {
 
 // Углы заслонки для теста хода сервы.
-constexpr uint8_t kServoClosed = 10;
-constexpr uint8_t kServoOpen = 90;
+constexpr uint8_t kServoClosed = 20; // как servo_closed_angle в menu_v2.yaml
+constexpr uint8_t kServoOpen = 50;   // как servo_open_angle в menu_v2.yaml
 
 // Пороги «железных» отказов термистора, как в ThermistorSensor.
 constexpr int kRawShort = 40;
@@ -210,7 +212,7 @@ void heaterOff(const char *why) {
   Serial.printf("[HEATER] OFF (%s), ran %.1f s\n", why, (millis() - s_heaterStartMs) / 1000.0f);
 }
 
-void heaterOn(uint32_t sec) {
+void heaterOn(uint32_t sec, bool endless = false) {
   if (sec == 0) sec = HW_TEST_HEATER_S;
   if (sec > HW_TEST_HEATER_MAX_S) sec = HW_TEST_HEATER_MAX_S;
   const ThermReading r = readThermistor(s_heaterTherm);
@@ -218,16 +220,19 @@ void heaterOn(uint32_t sec) {
     Serial.printf("[HEATER] refused: T1 not readable (%s), will not run without control\n", r.err);
     return;
   }
-  if (r.tC >= HW_TEST_HEATER_MAX_C) {
+  if (!endless && r.tC >= HW_TEST_HEATER_MAX_C) {
     Serial.printf("[HEATER] refused: already %.1f °C (limit %d °C)\n", r.tC, HW_TEST_HEATER_MAX_C);
     return;
   }
   s_heaterOn = true;
   s_heaterStartMs = millis();
   s_heaterLogMs = s_heaterStartMs;
-  s_heaterDurMs = sec * 1000UL;
+  s_heaterDurMs = endless ? 0 : sec * 1000UL; // 0 — без ограничения по времени
   digitalWrite(HEATER_PIN, !HEATER_OFF_LEVEL);
-  Serial.printf("[HEATER] GPIO%u ON 100%% for %lu s, start %.1f °C, limit %d °C\n", HEATER_PIN, (unsigned long)sec, r.tC, HW_TEST_HEATER_MAX_C);
+  if (endless)
+    Serial.printf("[HEATER] GPIO%u ON 100%% with NO time and NO temperature limit, start %.1f °C. Type heater off to stop\n", HEATER_PIN, r.tC);
+  else
+    Serial.printf("[HEATER] GPIO%u ON 100%% for %lu s, start %.1f °C, limit %d °C\n", HEATER_PIN, (unsigned long)sec, r.tC, HW_TEST_HEATER_MAX_C);
 }
 
 void serviceHeater(uint32_t now) {
@@ -237,21 +242,25 @@ void serviceHeater(uint32_t now) {
     heaterOff("T1 error");
     return;
   }
-  if (r.tC >= HW_TEST_HEATER_MAX_C) {
+  if (s_heaterDurMs && r.tC >= HW_TEST_HEATER_MAX_C) {
     heaterOff("temperature limit reached");
     return;
   }
-  if (now - s_heaterStartMs >= s_heaterDurMs) {
+  if (s_heaterDurMs && now - s_heaterStartMs >= s_heaterDurMs) {
     heaterOff("time is up");
     return;
   }
   if (now - s_heaterLogMs >= 1000) {
     s_heaterLogMs = now;
-    const ThermReading c = readThermistor(s_therm[1]);
-    if (c.err)
-      Serial.printf("[HEATER] %lu s  T1=%.1f °C  T2 error\n", (unsigned long)((now - s_heaterStartMs) / 1000), r.tC);
-    else
-      Serial.printf("[HEATER] %lu s  T1=%.1f °C  T2=%.1f °C\n", (unsigned long)((now - s_heaterStartMs) / 1000), r.tC, c.tC);
+    Serial.printf("[HEATER] %lu s  T1=%.1f °C", (unsigned long)((now - s_heaterStartMs) / 1000), r.tC);
+    for (uint8_t i = 1; i < 3; i++) { // T2 воздух, T3 стол
+      const ThermReading c = readThermistor(s_therm[i]);
+      if (c.err)
+        Serial.printf("  T%u error", i + 1);
+      else
+        Serial.printf("  T%u=%.1f °C", i + 1, c.tC);
+    }
+    Serial.println();
   }
 }
 
@@ -355,6 +364,7 @@ void printHelp() {
   Serial.println("  i2c            scan I2C bus");
   Serial.printf("  servo          move flap %d times %u°↔%u°\n", HW_TEST_SERVO_CYCLES, kServoClosed, kServoOpen);
   Serial.printf("  heater [sec]   heater 100%% for N s (default %d, max %d, stops at T1 %d °C)\n", HW_TEST_HEATER_S, HW_TEST_HEATER_MAX_S, HW_TEST_HEATER_MAX_C);
+  Serial.println("  heater inf     heater 100% until heater off, NO temperature limit");
   Serial.println("  heater off     turn heater off");
   Serial.println("  fan [on|off]   fan (no argument toggles)");
   Serial.println("  led            LED strip: red, green, blue, white, then off");
@@ -386,6 +396,8 @@ void runCommand(char *line) {
   } else if (!strcmp(cmd, "heater")) {
     if (arg && !strcmp(arg, "off"))
       heaterOff("command");
+    else if (arg && !strcmp(arg, "inf"))
+      heaterOn(0, true);
     else
       heaterOn(arg ? (uint32_t)strtoul(arg, nullptr, 10) : 0);
   } else if (!strcmp(cmd, "fan")) {
