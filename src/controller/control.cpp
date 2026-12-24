@@ -179,6 +179,7 @@ float DryerController::menuTemp_() const {
 
 uint16_t DryerController::plannedMinutes_() const {
   if (mode_ == DryerMode::Cooling) return coolMinutes_;
+  if (printerSource_) return 0;
   if (overrideMinutes_ > 0) return overrideMinutes_;
   return (mode_ == DryerMode::Drying) ? menu.dry_time[index()] : menu.heat_time[index()];
 }
@@ -196,10 +197,11 @@ void DryerController::updateTimer_(uint32_t nowMs, uint16_t minutes) {
   }
 }
 
-void DryerController::beginMode_(DryerMode m, float tempC, uint16_t minutes) {
+void DryerController::beginMode_(DryerMode m, float tempC, uint16_t minutes, bool fromPrinter) {
   const bool entering = (mode_ != m);
   const bool wasHeating = isHeatingMode();
   mode_ = m;
+  printerSource_ = fromPrinter;
   modeStartMs_ = millis();
   timerStartMs_ = modeStartMs_;
   timerRunning_ = (m == DryerMode::Cooling);
@@ -231,6 +233,27 @@ bool DryerController::startDrying(float tempC, uint16_t minutes) {
   beginMode_(DryerMode::Drying, tempC, minutes);
   POST_ERROR(ERRSEV_INFO, index(), ERRSRC_DRYING, ERRC_STATE_CHANGE, "Mode=DRYING start", (int32_t)lroundf(targetTemp_));
   return true;
+}
+
+bool DryerController::startPrinterHeating(float tempC) {
+  if (mode_ == DryerMode::Error || !(tempC > 0.0f)) return false;
+  linkRestarted_ = false;
+  linkAliveMs_ = millis();
+  beginMode_(DryerMode::Heating, tempC, 0, true);
+  POST_ERROR(ERRSEV_INFO, index(), ERRSRC_MODE, ERRC_STATE_CHANGE, "Mode=HEATING printer", (int32_t)lroundf(targetTemp_));
+  return true;
+}
+
+void DryerController::finishPrinterHeating(bool smooth) {
+  if (printerHeating()) finishHeating_(smooth);
+}
+
+void DryerController::noteLinkAlive(uint32_t linkUptimeS) {
+  // После перезагрузки link не помнит, что печать шла: одного heartbeat мало,
+  // нужна новая команда принтера.
+  if (linkUptimeS < linkUptimeS_) linkRestarted_ = true;
+  linkUptimeS_ = linkUptimeS;
+  if (!linkRestarted_) linkAliveMs_ = millis();
 }
 
 bool DryerController::finishHeatingSmooth() {
@@ -270,7 +293,7 @@ void DryerController::updateTarget_(uint32_t nowMs) {
     t = coolFromC_ + (coolToC_ - coolFromC_) * k;
   } else {
     const float fromMenu = menuTemp_();
-    if (fromMenu != menuTempAtStart_) overrideTempC_ = 0.0f;
+    if (!printerSource_ && fromMenu != menuTempAtStart_) overrideTempC_ = 0.0f;
     t = (overrideTempC_ > 0.0f) ? overrideTempC_ : fromMenu;
   }
   // Верхняя граница важнее нижней.
@@ -281,7 +304,7 @@ void DryerController::updateTarget_(uint32_t nowMs) {
 
 void DryerController::tickBedTrigger_() {
   const float bed = inputs_.bedTempC;
-  if (!menu.bed_trig_enabled) {
+  if (!menu.bed_trig_enabled || printerHeating()) {
     bedRiseArmed_ = false;
     bedFallArmed_ = false;
     return;
@@ -312,6 +335,7 @@ void DryerController::tickBedTrigger_() {
 void DryerController::stop() {
   if (mode_ == DryerMode::Error) return; // аварию снимает только clearFault()
   mode_ = DryerMode::Idle;
+  printerSource_ = false;
   targetTemp_ = 0.0f;
   driveHeater(0.0f);
   resetVerifyHeater_(millis(), inputs_.heaterTempC);
@@ -347,6 +371,7 @@ void DryerController::tick() {
 
   if (mode_ == DryerMode::Error) {
     // в аварийном режиме - только вентилятор включен, нагрев отключен
+    printerSource_ = false;
     emergencyStop(true);
     return;
   }
@@ -419,6 +444,13 @@ void DryerController::tick() {
   updateFanSimple(heater_temp);
 
   if (!isHeatingMode()) return;
+
+  if (printerHeating() && (nowMs - linkAliveMs_) >= menu.printer_wait_min * 60000UL) {
+    // INFO: предупреждение попало бы в журнал ошибок, и лента мигала бы аварией.
+    POST_ERROR(ERRSEV_INFO, idx, ERRSRC_MODE, ERRC_STATE_CHANGE, "Printer link lost", 0);
+    finishHeating_(menu.cool_enabled[idx]);
+    return;
+  }
 
   // === TIMER ===
   const uint16_t minutes = plannedMinutes_();

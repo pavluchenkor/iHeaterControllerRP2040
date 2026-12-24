@@ -114,7 +114,7 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 ## 8. Link, portal, app
 
 - [x] `mqtt_contract.yaml` has the `heater` profile, the `RAMP_DOWN` mode, the `voc` sensor (SGP40) and the `PRINTER` flag. Product IDs: `iheater_controller` (controller), `iheater_controller_link` (link).
-- [ ] Send the `RampDown` mode in Status instead of `Heating`, accept the Start command with the `RampDown` mode.
+- [x] Status sends the `RampDown` mode, the Start command with the `RampDown` mode is accepted.
 - [ ] SGP40 (I2C 0x59, the sensor is ordered): driver, `AirQuality` UART message (0x15).
 - [ ] Portal: database migration with the `RAMP_DOWN` status, before the release of the firmware that sends it.
 - [ ] Portal and app: names of the `RAMP_DOWN` mode. The status shows the full name with temperatures: "Controlled cooling: 65 → 40 °C". Hint: "The chamber cools down slowly. The heater turns on at times to keep the part from warping."
@@ -132,14 +132,16 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 | JA | 制御冷却 | 制御冷却を開始 |
 | ZH | 受控冷却 | 开始受控冷却 |
 
-- Send the `Heater` type in Hello. The firmware sends `Dryer` now.
+- [x] Hello sends the `Heater` type. Humidity is declared only if the SHT31 is found.
 - Build iDryer Link for iHeater with this menu and `version.h`. Link compares its major version with the controller major version.
 - Add iHeater to the portal and the app: modes, menu, OTA, flasher-portal.
-- Heating from the printer. The link makes the decision (see the `idryer-link` TODO). The controller does this:
+- [x] Heating from the printer (`PRINTER` flag). Tested in the simulation, test it with the link. The link makes the decision (see the `idryer-link` TODO). The controller does this:
   - The printer temperature applies to the current heating only. `heat_temp` does not change.
   - While the printer controls the heating, the bed trigger does not operate.
   - The link connection is lost → heat for `printer_wait_min` more minutes. Then start controlled cooling if it is enabled, or stop.
-  - Manual heating continues when the connection is lost.
+  - The link restarted → a new printer command is necessary in `printer_wait_min` minutes, or the heating ends.
+  - Manual heating continues when the connection is lost. Printer commands do not stop it.
+  - The `heat_temp` and `heat_time` menu items have no effect on the heating from the printer.
   - STOP is effective until the next print.
 
 ## 9. Publication

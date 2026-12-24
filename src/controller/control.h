@@ -149,6 +149,14 @@ public:
   // false — режим не запущен (контроллер в Error).
   bool startHeating(float tempC = 0.0f, uint16_t minutes = 0);
   bool startDrying(float tempC = 0.0f, uint16_t minutes = 0);
+  // Нагрев по команде принтера (через link). Цель задаёт принтер, меню на неё не
+  // влияет; времени нет; триггер по столу не работает. tempC <= 0 — отказ.
+  bool startPrinterHeating(float tempC);
+  // Принтер закончил: завершается только нагрев, который он начал.
+  void finishPrinterHeating(bool smooth);
+  bool printerHeating() const { return printerSource_ && mode_ == DryerMode::Heating; }
+  // Heartbeat от link. Нагрев от принтера без него живёт printer_wait_min минут.
+  void noteLinkAlive(uint32_t linkUptimeS);
   // Завершить подогрев плавным охлаждением. false — сейчас не подогрев.
   bool finishHeatingSmooth();
   // Снять аварию после очистки журнала ошибок.
@@ -199,7 +207,7 @@ private:
   void driveHeater(float power01);
   void driveFan(bool on);
   void updateFanSimple(float tempC);
-  void beginMode_(DryerMode m, float tempC, uint16_t minutes);
+  void beginMode_(DryerMode m, float tempC, uint16_t minutes, bool fromPrinter = false);
   void startCooling_();
   void finishHeating_(bool smooth);
   void tickBedTrigger_();
@@ -247,6 +255,10 @@ private:
   float overrideTempC_ = 0.0f;     // > 0 — цель из команды, а не из меню
   float menuTempAtStart_ = 0.0f;   // значение меню при старте: изменилось → override снят
   uint16_t overrideMinutes_ = 0;   // > 0 — время из команды, а не из меню
+  bool printerSource_ = false;     // текущий нагрев начал принтер
+  bool linkRestarted_ = false;     // link перезагрузился и ещё не подтвердил нагрев
+  uint32_t linkUptimeS_ = 0;
+  uint32_t linkAliveMs_ = 0;       // последнее подтверждение для нагрева от принтера
   float coolFromC_ = 0.0f;         // охлаждение: начальная цель
   float coolToC_ = 0.0f;           // охлаждение: конечная цель
   uint16_t coolMinutes_ = 0;       // охлаждение: длительность

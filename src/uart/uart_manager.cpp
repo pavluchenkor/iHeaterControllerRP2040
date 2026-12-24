@@ -215,7 +215,7 @@ idryer::UartHelloPayload buildHelloPayload(const MenuState &menu, const WorkTime
   idryer::UartHelloPayload payload{};
 
   payload.role = idryer::UartRole::Rp2040Controller;
-  payload.deviceType = idryer::UartDeviceType::Dryer;
+  payload.deviceType = idryer::UartDeviceType::Heater;
   payload.firmwareVersion = (VERSION_MAJOR << 16) | (VERSION_MINOR << 8) | VERSION_PATCH;
   payload.workTimeCounter = wtc.getHours() * 3600 + wtc.getMinutes() * 60;
   strncpy(payload.hardwareVersion, HW_CTRL, sizeof(payload.hardwareVersion) - 1);
@@ -229,8 +229,9 @@ idryer::UartHelloPayload buildHelloPayload(const MenuState &menu, const WorkTime
     if (i < activeUnits()) {
       // Активный юнит
       payload.units[i].unitId = i;
-      // Активный юнит - все capabilities включены
-      payload.units[i].capabilities = static_cast<uint16_t>(idryer::UnitCaps::HEATER) | static_cast<uint16_t>(idryer::UnitCaps::FAN) | static_cast<uint16_t>(idryer::UnitCaps::SERVO) | static_cast<uint16_t>(idryer::UnitCaps::RH_AIR_SENSOR) | static_cast<uint16_t>(idryer::UnitCaps::TEMP_AIR_SENSOR) | static_cast<uint16_t>(idryer::UnitCaps::TEMP_HTR_SENSOR);
+      payload.units[i].capabilities = static_cast<uint16_t>(idryer::UnitCaps::HEATER) | static_cast<uint16_t>(idryer::UnitCaps::FAN) | static_cast<uint16_t>(idryer::UnitCaps::SERVO) | static_cast<uint16_t>(idryer::UnitCaps::TEMP_AIR_SENSOR) | static_cast<uint16_t>(idryer::UnitCaps::TEMP_HTR_SENSOR);
+      // Влажность есть, только если при старте найден SHT31.
+      if (shtPresent()) payload.units[i].capabilities |= static_cast<uint16_t>(idryer::UnitCaps::RH_AIR_SENSOR);
 
       // Весов на плате нет
       payload.units[i].scales[0] = 0xFF;
@@ -316,9 +317,10 @@ void sendUartStatus() {
       entry.mode = idryer::UartDryerMode::Idle;
     } else if (localMode == DryerMode::Drying) {
       entry.mode = idryer::UartDryerMode::Drying;
-    } else if (localMode == DryerMode::Heating || localMode == DryerMode::Cooling) {
-      // Режима охлаждения в протоколе ещё нет (TODO.md, раздел 8).
+    } else if (localMode == DryerMode::Heating) {
       entry.mode = idryer::UartDryerMode::Heating;
+    } else if (localMode == DryerMode::Cooling) {
+      entry.mode = idryer::UartDryerMode::RampDown;
     } else if (localMode == DryerMode::Error) {
       entry.mode = idryer::UartDryerMode::Fault;
     } else {
@@ -402,6 +404,8 @@ void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::Uart
     return;
   }
 
+  const bool fromPrinter = (header.flags & idryer::UART_FLAG_PRINTER) != 0;
+
   switch (payload.command) {
   case idryer::UartCmdCode::Start: {
     // arg0 = температура * 10, arg1 = минуты. 0 — взять значение из меню.
@@ -410,7 +414,17 @@ void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::Uart
     const uint16_t minutes = (payload.arg1 > 1440) ? 1440 : (uint16_t)payload.arg1;
 
     bool ok = false;
-    if (payload.targetState == (uint8_t)idryer::UartDryerMode::Heating) {
+    if (payload.targetState == (uint8_t)idryer::UartDryerMode::RampDown) {
+      if (fromPrinter) {
+        controllers[unitId]->finishPrinterHeating(true);
+        ok = true;
+      } else {
+        ok = controllers[unitId]->finishHeatingSmooth();
+      }
+    } else if (fromPrinter) {
+      // Принтер управляет только подогревом.
+      ok = payload.targetState == (uint8_t)idryer::UartDryerMode::Heating && controllers[unitId]->startPrinterHeating(tempC);
+    } else if (payload.targetState == (uint8_t)idryer::UartDryerMode::Heating) {
       ok = controllers[unitId]->startHeating(tempC, minutes);
     } else if (payload.targetState == (uint8_t)idryer::UartDryerMode::Drying) {
       ok = controllers[unitId]->startDrying(tempC, minutes);
@@ -422,7 +436,9 @@ void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::Uart
   }
 
   case idryer::UartCmdCode::Stop:
-    controllers[unitId]->stop();
+    // Принтер не останавливает нагрев, который начал человек.
+    if (fromPrinter) controllers[unitId]->finishPrinterHeating(false);
+    else controllers[unitId]->stop();
     DEBUG_I("Unit %d stopped", unitId);
     uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::None);
     break;
@@ -525,6 +541,7 @@ void handleUartHelloAck(const idryer::UartHelloAckPayload &payload, const idryer
 void handleUartHeartbeat(const idryer::UartHeartbeatPayload &payload, const idryer::UartFrameHeader &header) {
   g_uart_link_ready = true;
   g_last_heartbeat_ms = millis();
+  controllers[0]->noteLinkAlive(payload.uptimeSeconds);
   g_link_wifi_setup = (payload.cloudState == idryer::UartLinkCloudState::WifiSetup);
 
   // Отслеживаем переходы cloudState для LED индикации
