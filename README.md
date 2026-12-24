@@ -8,6 +8,14 @@ Russian version: [README.ru.md](README.ru.md).
 
 > **Status:** in development. Do not use this firmware on a printer yet.
 
+<div align="center">
+
+<img src="docs/img/board-mcu.png" width="560" alt="iHeater r2.0 board">
+
+</div>
+
+Documentation: [docs/en](docs/en/README.md).
+
 ## Control methods
 
 The same board operates with one of two firmwares:

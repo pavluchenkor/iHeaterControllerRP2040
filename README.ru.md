@@ -8,6 +8,14 @@ English version: [README.md](README.md).
 
 > **Статус:** в разработке. Не устанавливайте эту прошивку на принтер.
 
+<div align="center">
+
+<img src="docs/img/board-mcu.png" width="560" alt="Плата iHeater r2.0">
+
+</div>
+
+Документация: [docs/ru](docs/ru/README.md).
+
 ## Способы управления
 
 Одна плата работает с одной из двух прошивок:
