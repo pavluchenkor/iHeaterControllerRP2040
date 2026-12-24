@@ -39,6 +39,9 @@ SensorReading bedReading();
 // Есть датчик или нет, фиксируется один раз при старте. Отсутствие — не ошибка.
 // Пока датчик даёт только влажность в DryerInputs.airHumRH.
 bool shtPresent();
+// SGP40 (качество воздуха) — необязательный. Пока только определяется при старте.
+#define SGP40_ADDRESS 0x59
+bool sgpPresent();
 extern Sht31Sensor airSht;
 
 extern DryerInputs g_inputs;

@@ -24,6 +24,15 @@ Sht31Sensor airSht(SHT31_ADDRESS, &Wire);
 static bool g_sht_present = false;
 bool shtPresent() { return g_sht_present; }
 
+// ----------------- SGP40 (необязательный) -----------------
+static bool g_sgp_present = false;
+bool sgpPresent() { return g_sgp_present; }
+
+static bool i2cAnswers(TwoWire &wire, uint8_t addr) {
+  wire.beginTransmission(addr);
+  return wire.endTransmission() == 0;
+}
+
 uint8_t scanI2C(TwoWire &wire, const char *name) {
   Serial.printf("\nScanning I2C bus %s...\n", name);
   uint8_t count = 0;
@@ -61,6 +70,9 @@ void initHardware() {
   bedSensor.setRateHz(SAMPLE_RATE_HZ);
 
   // SHT31: отметить наличие. Отсутствие — не ошибка.
+  g_sgp_present = i2cAnswers(Wire, SGP40_ADDRESS);
+  Serial.printf("[INIT] SGP40 0x%02X: %s\n", SGP40_ADDRESS, g_sgp_present ? "present" : "not present, working without it");
+
   g_sht_present = airSht.begin();
   if (g_sht_present) {
     airSht.setRateHz(10.0f);

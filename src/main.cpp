@@ -103,12 +103,13 @@ static void printDebugStatus() {
   const DryerController &c = *controllers[0];
   const DryerInputs in = c.getInputs();
   const uint32_t now = millis();
-  Serial.printf("[STATUS] mode=%s target=%.1f T1=%.1f T2=%.1f T3=%.1f RH=%.0f power=%.0f%% fan=%s flap=%s timer=%s elapsed=%lus left=%lus errors=%u\n",
+  Serial.printf("[STATUS] mode=%s target=%.1f T1=%.1f T2=%.1f T3=%.1f RH=%.0f power=%.0f%% fan=%s flap=%s timer=%s elapsed=%lus left=%lus errors=%u SHT31=%s SGP40=%s\n",
                 modeName(c.mode()), c.getStatusTargetTempC10() / 10.0, (double)in.heaterTempC, (double)in.airTempC,
                 (double)in.bedTempC, (double)in.airHumRH, (double)(c.heaterPower01() * 100.0f), c.fanOn() ? "on" : "off",
                 c.flapIsOpen() ? "open" : "closed", c.timerRunning() ? "running" : c.isHeatingMode() ? "warm-up" : "off",
                 (unsigned long)c.getStatusElapsedSeconds(now),
-                (unsigned long)c.getStatusTotalRemainingSeconds(now), (unsigned)errlog_count());
+                (unsigned long)c.getStatusTotalRemainingSeconds(now), (unsigned)errlog_count(), shtPresent() ? "yes" : "no",
+                sgpPresent() ? "yes" : "no");
 }
 
 // set <пункт> <значение>: значение вне границ пункта прижимается к границе.

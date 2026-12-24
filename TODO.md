@@ -75,7 +75,7 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 - T1 heater and T2 air: open or short is CRITICAL, as now.
 - T3 bed: open or short is an error and a stop only when `bed_trig_enabled` is on. Done, test on the board.
 - SHT31: optional. Select its use.
-- Air quality sensor: select the sensor model. Then set the units and the ranges of `aq_on_threshold` and `aq_off_threshold`.
+- [x] Air quality sensor: SGP40. `aq_on_threshold` and `aq_off_threshold` are VOC Index values, 0 to 500.
 
 ## 5. Flap
 
@@ -115,7 +115,8 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 
 - [x] `mqtt_contract.yaml` has the `heater` profile, the `RAMP_DOWN` mode, the `voc` sensor (SGP40) and the `PRINTER` flag. Product IDs: `iheater_controller` (controller), `iheater_controller_link` (link).
 - [x] Status sends the `RampDown` mode, the Start command with the `RampDown` mode is accepted.
-- [ ] SGP40 (I2C 0x59, the sensor is ordered): driver, `AirQuality` UART message (0x15).
+- [x] The SGP40 (I2C 0x59) is detected at start, the same as the SHT31 (0x44). The `status` command shows both sensors.
+- [ ] SGP40 (the sensor is ordered): driver, `AirQuality` UART message (0x15).
 - [ ] Portal: database migration with the `RAMP_DOWN` status, before the release of the firmware that sends it.
 - [ ] Portal and app: names of the `RAMP_DOWN` mode. The status shows the full name with temperatures: "Controlled cooling: 65 → 40 °C". Hint: "The chamber cools down slowly. The heater turns on at times to keep the part from warping."
 
