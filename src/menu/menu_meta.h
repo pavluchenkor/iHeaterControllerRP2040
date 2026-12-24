@@ -423,7 +423,7 @@ static const MenuMeta g_menu_meta[MENU_META_COUNT] = {
     // [93] heater_max_temp
     { 93, { "МАКС.НАГРЕВАТЕЛЬ", "MAX TEMP" }, { "°C", "°C" },
       META_VALUE, 92, -1, 0,
-      META_VT_F32, 35.0f, 175.0f, 1.0f, META_SCOPE_PER_UNIT, nullptr },
+      META_VT_F32, 35.0f, 150.0f, 1.0f, META_SCOPE_PER_UNIT, nullptr },
     // [94] air_max_temp
     { 94, { "МАКС.ТЕМП.ВОЗДУХ", "MAX AIR TEMP" }, { "°C", "°C" },
       META_VALUE, 92, -1, 0,

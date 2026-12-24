@@ -184,6 +184,7 @@ uint16_t DryerController::plannedMinutes_() const {
 
 void DryerController::beginMode_(DryerMode m, float tempC, uint16_t minutes) {
   const bool entering = (mode_ != m);
+  const bool wasHeating = isHeatingMode();
   mode_ = m;
   modeStartMs_ = millis();
   overrideTempC_ = tempC;
@@ -195,6 +196,9 @@ void DryerController::beginMode_(DryerMode m, float tempC, uint16_t minutes) {
   if (!entering) return;
   sessionCountersIncrement(menu);
   resetVerifyHeater_(modeStartMs_, inputs_.heaterTempC);
+  // Нагрев уже идёт: накопленный интеграл ПИД держит нужную мощность. Сброс
+  // выключил бы нагреватель, и камера провалилась бы по температуре.
+  if (wasHeating) return;
   updatePid();
   resetPid();
 }

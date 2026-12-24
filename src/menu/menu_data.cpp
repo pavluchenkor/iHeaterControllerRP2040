@@ -589,7 +589,7 @@ const MenuItem g_menu[MENU__COUNT] = {
   [93] = {
     MENU_HEATER_MAX_TEMP, { "МАКС.НАГРЕВАТЕЛЬ", "MAX TEMP" }, { "°C", "°C" },
     MN_VALUE, 92, -1, 0,
-    { { NULL }, { VT_F32, (void*)&menu.heater_max_temp, 35, 175, 1, nullptr, false } },
+    { { NULL }, { VT_F32, (void*)&menu.heater_max_temp, 35, 150, 1, nullptr, false } },
     -1, 0
   },
   [94] = {

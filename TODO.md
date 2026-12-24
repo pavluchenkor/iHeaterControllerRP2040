@@ -38,7 +38,9 @@ Results 2026-12-22, board without peripherals, only thermistors connected:
 ## 3. Modes
 
 - [x] Implemented in `src/controller/control.cpp` and tested in a simulation on a computer.
-- [ ] Test on the board: heating, STOP, time, cooling, bed trigger, PID autotune.
+- [x] Tested on the board: heating, target change during heating, bed trigger, T3 short → ERROR, error reset with a hot bed.
+- [ ] Test on the board: cooling without a temperature drop, time, drying, PID autotune.
+- A change between heating modes does not reset the PID. The PID is reset only at a start from the heater-off state.
 
 States: IDLE, HEATING, DRYING, COOLING, ERROR.
 

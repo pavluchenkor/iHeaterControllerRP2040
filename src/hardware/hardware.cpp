@@ -111,7 +111,17 @@ void setLinkPresent(bool present) { g_link_present = present; }
 bool hasLink() { return g_link_present; }
 
 void report_sensor_error(uint8_t idx, ErrSource src, const SensorReading &rd, uint32_t now_ms) {
-  if (rd.ok) return;
+  // Неисправность публикуется сразу, повторы той же — раз в секунду.
+  static struct { bool active; int err; uint32_t ms; } last[ERRSRC_LED + 1] = {};
+  auto &l = last[src];
+  if (rd.ok) {
+    l.active = false;
+    return;
+  }
+  if (l.active && l.err == rd.err && now_ms - l.ms < 1000) return;
+  l.active = true;
+  l.err = rd.err;
+  l.ms = now_ms;
 
   // T1 — узел HEATER, T2 — узел AIR, T3 — узел THERM. Все термисторы.
   if (src == ERRSRC_HEATER || src == ERRSRC_AIR || src == ERRSRC_THERM) {
@@ -134,7 +144,7 @@ static inline void report_therm_error(uint8_t idx, ErrSource src, ThermErr err, 
     break;
   case ThermErr::OutOfRange: {
     DEBUG_E("Thermistor out of range: tC=%.1f", (double)rd.temperature);
-    POST_ERROR(ERRSEV_ERROR, idx, src, ERRC_OUT_OF_RANGE, "Thermistor out of range", (int32_t)rd.err);
+    POST_ERROR(ERRSEV_CRITICAL, idx, src, ERRC_OUT_OF_RANGE, "Thermistor out of range", (int32_t)rd.err);
   } break;
   case ThermErr::NoTable:
     DEBUG_E("Thermistor model not set");

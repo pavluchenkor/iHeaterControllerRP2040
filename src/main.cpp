@@ -184,6 +184,16 @@ static void serviceSerialDebugCommands() {
   }
 }
 
+// Температура стола видна в USB-порту всегда, в любом режиме.
+static void debugBedTick(uint32_t now) {
+  static uint32_t lastPrintMs = 0;
+  if (now - lastPrintMs < 2000) return;
+  lastPrintMs = now;
+  Serial.printf("[BED] T3=%.1f trigger=%s on=%u off=%u mode=%s\n", (double)controllers[0]->getInputs().bedTempC,
+                menu.bed_trig_enabled ? "on" : "off",
+                (unsigned)menu.bed_trig_on_temp, (unsigned)menu.bed_trig_off_temp, modeName(controllers[0]->mode()));
+}
+
 void printDryerInputs(const char *name, const DryerInputs &in, uint32_t now) {
   static uint32_t last_print = 0;
   if (now - last_print < 2500) return;
@@ -572,6 +582,7 @@ void loop() {
 #if !defined(TEST_FAN_ONLY) && !defined(TEST_HEATER_ONLY) && !defined(TEST_FAN_AND_HEATER)
 
   serviceSerialDebugCommands();
+  debugBedTick(millis());
 
   if (hasLink()) {
     uartBridge.loop();

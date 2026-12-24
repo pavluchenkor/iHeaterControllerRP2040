@@ -1017,7 +1017,7 @@
               unit: { ru: "°C", en: "°C" }
               vtype: float
               min: 35
-              max: 175
+              max: 150 # защита срабатывает на +10 °C, предел датчика T1 — 160 °C
               step: 1
               bind: heater_max_temp
               persist: true
