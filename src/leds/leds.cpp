@@ -75,7 +75,7 @@ static Look lookFor(const DryerController &c, uint32_t now) {
   default:
     // Нагрев стоит, но ошибка не сброшена.
     if (errlog_count() > 0) return {AnimKind::Blink, CRGB(LedColors::RED)};
-    return {AnimKind::Solid, CRGB(LedColors::WHITE)};
+    return {AnimKind::Wave, CRGB(LedColors::WHITE)};
   }
 }
 
