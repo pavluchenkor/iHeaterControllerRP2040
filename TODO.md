@@ -40,7 +40,8 @@ Results 2026-12-22, board without peripherals, only thermistors connected:
 - [x] Implemented in `src/controller/control.cpp` and tested in a simulation on a computer.
 - [x] Tested on the board: heating, target change during heating, bed trigger, T3 short → ERROR, error reset with a hot bed.
 - [x] Smooth cooling tested on the board: 53.9 → 35 °C in 30 minutes, deviation from −0.5 to +0.9 °C, the heater switched off at the end.
-- [ ] Test on the board: end of heating by time, drying, PID autotune.
+- [x] End of heating by time is checked on the board: 2 minutes after the target is reached, then idle or smooth cooling.
+- [ ] Test on the board: drying, PID autotune (when the chamber is ready).
 - A change between heating modes does not reset the PID. The PID is reset only at a start from the heater-off state.
 
 States: IDLE, HEATING, DRYING, COOLING, ERROR.
@@ -59,6 +60,7 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 | Thermistor open or short | any state → ERROR, heater off |
 | Errors cleared | ERROR → IDLE |
 
+- The heating and drying timer starts 1 °C below the target, or after 60 minutes if the target is not reached. A running timer does not stop.
 - `heat_time` = 0: heating runs until STOP or the bed trigger.
 - The controller reads the target from `heat_temp` or `dry_temp` on each tick. A change from the menu, the app or the link applies at once.
 - The bed trigger reacts to the crossing of a threshold, not to the level. A manual start with a cold bed does not stop at once.
@@ -93,7 +95,7 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 | Cooling | yellow, brightness falls to the end of cooling |
 | Heating to target | red, breath |
 | Target reached | red, steady |
-| Idle | white |
+| Idle | white, wave |
 
 - [x] The effects come from the `idryer-led` library. Colors and effects are checked on the board with 10 LEDs.
 - [x] Current limiter: 750 mA, 400 mA while the servo moves, then the brightness returns smoothly. The budgets are in `src/configuration.h`.

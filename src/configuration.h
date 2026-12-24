@@ -66,6 +66,11 @@
 #define THERM_CHAMBER_INLINE_R 0.0f
 #define THERM_BED_INLINE_R 0.0f
 
+// Таймер подогрева и сушки запускается, когда до цели осталось TIMER_START_GAP_C,
+// или через TIMER_WARMUP_MAX_MIN минут, если камера цели не достигла.
+#define TIMER_START_GAP_C 1.0f
+#define TIMER_WARMUP_MAX_MIN 60
+
 // LED-лента. Блок питания 5 В 2 А: минус плата, ESP32 и серво, минус запас 20 %.
 #define LED_BUDGET_MA 750       // ток ленты, мА
 #define LED_BUDGET_SERVO_MA 400 // то же, пока движется серво

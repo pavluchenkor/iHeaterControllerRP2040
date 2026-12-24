@@ -183,11 +183,26 @@ uint16_t DryerController::plannedMinutes_() const {
   return (mode_ == DryerMode::Drying) ? menu.dry_time[index()] : menu.heat_time[index()];
 }
 
+// Запущенный таймер не останавливается, даже если камера остыла.
+void DryerController::updateTimer_(uint32_t nowMs, uint16_t minutes) {
+  if (timerRunning_) return;
+  const bool reached = inputs_.airTempC >= targetTemp_ - TIMER_START_GAP_C;
+  if (!reached && (nowMs - modeStartMs_) < TIMER_WARMUP_MAX_MIN * 60000UL) return;
+  timerRunning_ = true;
+  timerStartMs_ = nowMs;
+  if (minutes > 0) {
+    DEBUG_W("[TIMER][%d] %s: air %.1fC, target %.1fC, %u min left", index(), reached ? "target reached" : "warm-up limit",
+            (double)inputs_.airTempC, (double)targetTemp_, (unsigned)minutes);
+  }
+}
+
 void DryerController::beginMode_(DryerMode m, float tempC, uint16_t minutes) {
   const bool entering = (mode_ != m);
   const bool wasHeating = isHeatingMode();
   mode_ = m;
   modeStartMs_ = millis();
+  timerStartMs_ = modeStartMs_;
+  timerRunning_ = (m == DryerMode::Cooling);
   overrideTempC_ = tempC;
   overrideMinutes_ = minutes;
   menuTempAtStart_ = menuTemp_();
@@ -407,10 +422,11 @@ void DryerController::tick() {
 
   // === TIMER ===
   const uint16_t minutes = plannedMinutes_();
+  updateTimer_(nowMs, minutes);
   // 0 минут — без ограничения: до СТОП или триггера по столу. Только у подогрева:
   // у сушки min: 1 в меню, у охлаждения min: 30.
   const bool unlimited = (mode_ == DryerMode::Heating && minutes == 0);
-  if (!unlimited && (nowMs - modeStartMs_) >= (uint32_t)minutes * 60000UL) {
+  if (!unlimited && timerRunning_ && (nowMs - timerStartMs_) >= (uint32_t)minutes * 60000UL) {
     switch (mode_) {
     case DryerMode::Heating:
       finishHeating_(menu.cool_enabled[idx]);

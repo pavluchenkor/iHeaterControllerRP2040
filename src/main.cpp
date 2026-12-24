@@ -103,10 +103,11 @@ static void printDebugStatus() {
   const DryerController &c = *controllers[0];
   const DryerInputs in = c.getInputs();
   const uint32_t now = millis();
-  Serial.printf("[STATUS] mode=%s target=%.1f T1=%.1f T2=%.1f T3=%.1f RH=%.0f power=%.0f%% fan=%s flap=%s elapsed=%lus left=%lus errors=%u\n",
+  Serial.printf("[STATUS] mode=%s target=%.1f T1=%.1f T2=%.1f T3=%.1f RH=%.0f power=%.0f%% fan=%s flap=%s timer=%s elapsed=%lus left=%lus errors=%u\n",
                 modeName(c.mode()), c.getStatusTargetTempC10() / 10.0, (double)in.heaterTempC, (double)in.airTempC,
                 (double)in.bedTempC, (double)in.airHumRH, (double)(c.heaterPower01() * 100.0f), c.fanOn() ? "on" : "off",
-                c.flapIsOpen() ? "open" : "closed", (unsigned long)c.getStatusElapsedSeconds(now),
+                c.flapIsOpen() ? "open" : "closed", c.timerRunning() ? "running" : c.isHeatingMode() ? "warm-up" : "off",
+                (unsigned long)c.getStatusElapsedSeconds(now),
                 (unsigned long)c.getStatusTotalRemainingSeconds(now), (unsigned)errlog_count());
 }
 
@@ -133,6 +134,63 @@ static void debugSetMenu(char *args) {
   Serial.printf("[SET] %s = %g\n", name, (double)v);
 }
 
+// Строки настроек берутся из меню: диапазон и текущее значение всегда верные.
+static void printSettingsHelp(uint8_t lang, bool plastics) {
+  int16_t section = -1;
+  for (uint16_t i = 0; i < g_bindings_count; ++i) {
+    const MenuBinding &b = g_bindings[i];
+    if ((strncmp(b.bind, "mat_", 4) == 0) != plastics) continue;
+    const MenuItem &item = g_menu[b.id];
+    if (item.parent != section) {
+      section = item.parent;
+      Serial.printf("\n%s\n", g_menu[section].title[lang]);
+    }
+
+    union { float f; uint32_t u32; int32_t i32; uint16_t u16; uint8_t u8; bool b; } raw = {};
+    menu_read_by_bind(b.bind, &raw);
+    float v = 0.0f;
+    switch (b.vtype) {
+    case VT_F32: v = raw.f; break;
+    case VT_U16: v = raw.u16; break;
+    case VT_U8: v = raw.u8; break;
+    case VT_I32: v = raw.i32; break;
+    case VT_BOOL: v = raw.b ? 1.0f : 0.0f; break;
+    case VT_U32: v = raw.u32; break;
+    }
+
+    char line[48];
+    const bool readOnly = isReadOnlyMenuId(b.id);
+    snprintf(line, sizeof(line), "%s%s %g", readOnly ? "" : "set ", b.bind, (double)v);
+    Serial.printf("  %-34s %s", line, item.title[lang]);
+    if (readOnly) Serial.print(lang == 0 ? ", только чтение" : ", read-only");
+    else if (item.type == MN_VALUE) Serial.printf(", %g..%g %s", (double)item.u.value.minv, (double)item.u.value.maxv, item.unit[lang] ? item.unit[lang] : "");
+    else Serial.print(lang == 0 ? ", 1 вкл / 0 выкл" : ", 1 on / 0 off");
+    Serial.println();
+  }
+}
+
+static void printDebugHelp() {
+  static const struct {
+    const char *cmd;
+    const char *text[2];
+  } kCommands[] = {
+      {"heat", {"включить подогрев камеры", "start chamber heating"}},
+      {"dry", {"включить сушку", "start drying"}},
+      {"cool", {"закончить подогрев плавным охлаждением", "finish heating with smooth cooling"}},
+      {"stop", {"выключить нагрев сразу", "stop heating at once"}},
+      {"status", {"режим, цель, температуры, мощность, таймер", "mode, target, temperatures, power, timer"}},
+      {"errclear", {"сбросить ошибки и аварию", "clear errors and the fault"}},
+      {"set <item> <number>", {"изменить настройку, пример: set heat_temp 50", "change a setting, example: set heat_temp 50"}},
+      {"help", {"эта справка", "this help"}},
+      {"help mat", {"температуры по пластикам", "temperatures by plastic"}},
+  };
+  const uint8_t lang = menu.language == 0 ? 0 : 1;
+  Serial.println(lang == 0 ? "\nКОМАНДЫ" : "\nCOMMANDS");
+  for (const auto &c : kCommands) Serial.printf("  %-34s %s\n", c.cmd, c.text[lang]);
+  Serial.println(lang == 0 ? "\nНАСТРОЙКИ, показано текущее значение" : "\nSETTINGS, the current value is shown");
+  printSettingsHelp(lang, false);
+}
+
 static void runDebugCommand(char *cmd) {
   Serial.printf("[SERIAL] cmd='%s'\n", cmd);
   DryerController &c = *controllers[0];
@@ -153,9 +211,12 @@ static void runDebugCommand(char *cmd) {
   } else if (strcmp(cmd, "errclear") == 0) {
     clearAllErrors();
     Serial.println("[ERRLOG] cleared");
+  } else if (strcmp(cmd, "help") == 0 || strcmp(cmd, "?") == 0) {
+    printDebugHelp();
+  } else if (strcmp(cmd, "help mat") == 0) {
+    printSettingsHelp(menu.language == 0 ? 0 : 1, true);
   } else {
-    if (strcmp(cmd, "help") != 0 && strcmp(cmd, "?") != 0) Serial.println("[SERIAL] unknown command");
-    Serial.println("[SERIAL] commands: status, heat, dry, cool, stop, set <item> <number>, errclear, help");
+    Serial.println("[SERIAL] unknown command, type help");
   }
 }
 

@@ -158,7 +158,9 @@ public:
 
   int16_t getStatusTargetTempC10() const { return isHeatingMode() ? (int16_t)lroundf(targetTemp_ * 10.0f) : 0; }
   uint16_t getStatusDurationMinutes() const { return isHeatingMode() ? plannedMinutes_() : 0; }
-  uint32_t getStatusElapsedSeconds(uint32_t nowMs) const { return isHeatingMode() ? (nowMs - modeStartMs_) / 1000UL : 0; }
+  // Время таймера: 0, пока камера разогревается.
+  uint32_t getStatusElapsedSeconds(uint32_t nowMs) const { return timerRunning() ? (nowMs - timerStartMs_) / 1000UL : 0; }
+  bool timerRunning() const { return isHeatingMode() && timerRunning_; }
   // 0 и для режима без ограничения времени.
   uint32_t getStatusTotalRemainingSeconds(uint32_t nowMs) const {
     const uint32_t total = getStatusDurationMinutes() * 60UL;
@@ -203,6 +205,7 @@ private:
   void tickBedTrigger_();
   void updateTarget_(uint32_t nowMs);
   uint16_t plannedMinutes_() const;
+  void updateTimer_(uint32_t nowMs, uint16_t minutes);
   float menuTemp_() const; // цель текущего режима из меню
 
 
@@ -238,7 +241,9 @@ private:
   uint8_t unitIndex_ = 0;
   float targetTemp_ = 0.0f; // цель воздуха в текущем режиме
 
-  uint32_t modeStartMs_ = 0;       // время режима идёт от старта
+  uint32_t modeStartMs_ = 0;       // старт режима, от него идёт охлаждение
+  uint32_t timerStartMs_ = 0;      // старт таймера: подогрев и сушка — от выхода на цель
+  bool timerRunning_ = false;
   float overrideTempC_ = 0.0f;     // > 0 — цель из команды, а не из меню
   float menuTempAtStart_ = 0.0f;   // значение меню при старте: изменилось → override снят
   uint16_t overrideMinutes_ = 0;   // > 0 — время из команды, а не из меню
