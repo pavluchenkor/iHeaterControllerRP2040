@@ -8,7 +8,7 @@ This page gives the sequence for the first start with the standalone firmware.
 ## What you need
 
 - iHeater r2.0 board.
-- Heater, fan and fuse.
+- Heater, fan and thermal fuse, 130–135 °C.
 - Two 100K 3950 NTC thermistors. The bed trigger needs a third thermistor.
 - USB data cable.
 - iDryer Link module (ESP32-C3 Super Mini) for the portal and the app.

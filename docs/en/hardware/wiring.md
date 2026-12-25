@@ -19,10 +19,23 @@ The terminals with mains voltage are red.
 |---|---|
 | `HEAT` | Heater |
 | `FAN` | Mains voltage fan |
-| `FUSE` | External fuse |
+| `FUSE` | Thermal fuse, 130–135 °C |
 | `AC` | Mains, 110–230 V |
 
-The `FUSE` terminals are in series with the mains. Without a fuse or a jumper on them, the board, the heater and the fan get no mains power.
+The `FUSE` terminals are in series with the mains. Without a thermal fuse or a jumper on them, the board, the heater and the fan get no mains power.
+
+Attach the thermal fuse to the heater body. It disconnects the mains power if the heater is too hot.
+
+| Type | After it opens |
+|---|---|
+| One-time thermal fuse, for example `RH130` | The circuit stays open until you replace the fuse |
+| `KSD9700` thermal switch | The circuit closes again when it cools down |
+
+!!! danger "Do not replace the thermal fuse with a jumper"
+    Without the thermal fuse, nothing disconnects the heater if the electronics fail.
+
+!!! warning "Use KSD9700 only for assembly and tests"
+    If there is a fault, `KSD9700` turns the heater on again each time it cools down. For permanent operation, install a one-time thermal fuse.
 
 !!! warning "Do not swap HEAT and FAN"
     If you swap them, the firmware cannot control the heater temperature.
