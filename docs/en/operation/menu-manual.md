@@ -48,6 +48,8 @@ The timer operates as in `CHAMBER HEAT`. When the time ends, the heater turns of
 
 If `INDICATION` is off, the strip is white.
 
+Wi-Fi and portal signals: [What the LED strip shows: Wi-Fi and portal](https://github.com/pavluchenkor/iDryer-Link/blob/main/docs/en/led-signals.md). The device switches to them with a new firmware version, see the changelog.
+
 ### FLAP
 
 | Item | Range | Default |
