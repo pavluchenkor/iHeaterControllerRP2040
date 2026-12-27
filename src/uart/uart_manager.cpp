@@ -379,7 +379,15 @@ void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::Uart
   DEBUG_I("Command: code=%d, state=%d, unitId=%d", payload.command, payload.targetState, payload.unitId);
 
   if (!g_link_identity.allows(payload.command)) {
-    DEBUG_W("[GATE] rejected cmd=%d (foreign link)", payload.command);
+    // Конец печати при разных версиях: нагрев от принтера выключаем без охлаждения.
+    if (g_link_identity.mismatch() && payload.command == idryer::UartCmdCode::Start &&
+        payload.targetState == (uint8_t)idryer::UartDryerMode::RampDown && (header.flags & idryer::UART_FLAG_PRINTER) &&
+        payload.unitId < NUM_UNITS && controllers[payload.unitId]) {
+      controllers[payload.unitId]->finishPrinterHeating(false);
+      uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::None);
+      return;
+    }
+    DEBUG_W("[GATE] rejected cmd=%d (foreign link or another major)", payload.command);
     uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::ExternalCmdIgnored);
     return;
   }
@@ -502,13 +510,14 @@ void handleUartHello(const idryer::UartHelloPayload &payload, const idryer::Uart
   uint8_t link_major = (payload.firmwareVersion >> 16) & 0xFF;
   uint8_t mcu_major = VERSION_MAJOR;
 
-  g_link_identity.onHello(payload.deviceType);
+  g_link_identity.onHello(payload.deviceType, link_major == mcu_major);
   if (g_link_identity.foreign()) {
     // Обновление через чужой link не просим. Hello ниже отправляем: по нему link узнает контроллер.
     DEBUG_E("Foreign link: type=%u, only Stop is accepted", (unsigned)payload.deviceType);
     ledsNotify(idryer::signals::Signal::WrongMcu);
   } else if (link_major != mcu_major) {
-    DEBUG_C("Protocol version mismatch: MCU=%u, LINK=%u", mcu_major, link_major);
+    DEBUG_C("Protocol version mismatch: MCU=%u, LINK=%u. Menu and heating start are blocked", mcu_major, link_major);
+    ledsNotify(idryer::signals::Signal::Warning);
 
     // Paired OTA Этап 4 — self-healing перед CRITICAL.
     // (1) Есть верифицированная прошивка с подходящим major в LittleFS?
@@ -804,6 +813,8 @@ bool sendFullConfig(const MenuState &menu) {
 }
 
 void sendConfigDelta(uint16_t itemId, uint8_t unit) {
+  if (!g_link_identity.menuAllowed()) return;
+
   // Находим элемент меню по ID
   if (itemId >= MENU__COUNT) {
     DEBUG_E("sendConfigDelta: Invalid itemId: %u", itemId);
@@ -919,7 +930,7 @@ void sendConfigDelta(uint16_t itemId, uint8_t unit) {
 
 // Обработчик legacy ConfigPush (без фрагментации, старый формат)
 void handleUartConfigPush(const idryer::UartConfigChunkPayload &payload, uint8_t dataLen, const idryer::UartFrameHeader &header) {
-  if (g_link_identity.foreign()) {
+  if (!g_link_identity.menuAllowed()) {
     uartBridge.sendConfigAck(header.sequence, idryer::UartErrCode::ExternalCmdIgnored);
     return;
   }
