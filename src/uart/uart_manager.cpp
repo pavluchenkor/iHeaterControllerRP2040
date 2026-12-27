@@ -492,7 +492,13 @@ void handleUartHello(const idryer::UartHelloPayload &payload, const idryer::Uart
   uint8_t link_major = (payload.firmwareVersion >> 16) & 0xFF;
   uint8_t mcu_major = VERSION_MAJOR;
 
-  if (link_major != mcu_major) {
+  // Link другого прибора: обновление через него не просим. Старый link тип не сообщает.
+  const bool foreign_link = payload.deviceType != idryer::UartDeviceType::Unknown &&
+                            payload.deviceType != idryer::UartDeviceType::Heater;
+
+  if (foreign_link) {
+    DEBUG_E("Foreign link: type=%u, update is not requested", (unsigned)payload.deviceType);
+  } else if (link_major != mcu_major) {
     DEBUG_C("Protocol version mismatch: MCU=%u, LINK=%u", mcu_major, link_major);
 
     // Paired OTA Этап 4 — self-healing перед CRITICAL.

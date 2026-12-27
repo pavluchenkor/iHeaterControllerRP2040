@@ -10,3 +10,4 @@ Notable changes to the iHeater Controller RP2040 firmware. Russian version: [CHA
 - Klipper configuration for the board: the `klipper/` folder.
 - The LED strip shows the state of Wi-Fi and the portal. It shows a fault and "Find device" even when `INDICATION` is off.
 - The controller also looks for the link after startup. If the link starts later, you do not have to restart the controller.
+- The controller does not install firmware for another board: it looks for the `iheater-r2.0` tag in the update file.

@@ -14,6 +14,7 @@
 #include <bearssl/bearssl_hash.h>
 
 #include <uart/uart_protocol.h>
+#include "fw_board_tag.h"
 #include "uart_manager.h"  // uartBridge extern для sendOtaChunkAck
 #include "version.h"       // VERSION_MAJOR — ключ совместимости меню (solo vs paired)
 
@@ -60,6 +61,7 @@ bool     s_fragFirst = false; // true пока ждём первый FRAGMENT т
 
 File     s_fwFile;
 br_sha256_context s_shaCtx;
+fw_board::Scanner s_boardTag;
 
 void shaStart() {
     // BearSSL не имеет init/free — это POD struct; br_sha256_init готовит его.
@@ -303,6 +305,7 @@ void onAnnounce(const idryer::UartOtaAnnounceForMcuPayload& p,
     }
 
     shaStart();
+    s_boardTag.reset();
     s_active = true;
     DEBUG_I("OTA session: cmd=%08x v_major=%u size=%u chunks=%ux%uB",
             (unsigned)s_commandId, s_targetMajor, (unsigned)s_totalSize,
@@ -397,6 +400,7 @@ void onChunkFragment(const uint8_t* payload, uint8_t length, uint8_t flags,
         return;
     }
     br_sha256_update(&s_shaCtx, data, dataLen);
+    s_boardTag.feed(data, dataLen);
 
     s_chunksReceived += 1;
     s_bytesReceived  += dataLen;
@@ -414,6 +418,14 @@ void onChunkFragment(const uint8_t* payload, uint8_t length, uint8_t flags,
             DEBUG_E("FINAL SHA MISMATCH: file is corrupt, removing");
             LittleFS.remove(FW_PATH);
             sendAck(hdr.chunkIdx, /*sha_mismatch*/ 1);
+            resetSession(/*removeFile=*/false);
+            return;
+        }
+
+        if (!s_boardTag.found()) {
+            DEBUG_E("Firmware is not for this board (%s), removing", HW_CTRL);
+            LittleFS.remove(FW_PATH);
+            sendAck(hdr.chunkIdx, /*flash_failed*/ 2);
             resetSession(/*removeFile=*/false);
             return;
         }
