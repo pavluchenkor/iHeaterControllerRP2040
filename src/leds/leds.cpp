@@ -11,13 +11,13 @@
 #include "menu/menu_state.h"
 #include "uart/uart_manager.h"
 
-using ledstate::Effect;
-using ledstate::Look;
+using idryer::signals::Effect;
+using idryer::signals::Look;
 
 static CRGB s_leds[IDRYER_LED_MAX];
 static LedStripExecutor s_strip(s_leds, IDRYER_LED_MAX);
 
-static ledstate::Signals s_signals;
+static idryer::signals::Signals s_signals;
 
 // Библиотека вычитает из бюджета ток платы ESP32. У нас бюджет только на ленту.
 static void setStripBudget(uint16_t mA) { s_strip.setMaxCurrentMa(mA + kMaEsp); }
@@ -30,11 +30,11 @@ void ledsBegin() {
   animationsWire(&s_strip);
 }
 
-void ledsNotify(ledstate::Signal signal) { s_signals.start(signal, millis()); }
+void ledsNotify(idryer::signals::Signal signal) { s_signals.start(signal, millis()); }
 
 void ledsClearErrors() {
-  s_signals.cancel(ledstate::Signal::UnitStopped);
-  s_signals.cancel(ledstate::Signal::Warning);
+  s_signals.cancel(idryer::signals::Signal::UnitStopped);
+  s_signals.cancel(idryer::signals::Signal::Warning);
 }
 
 // Камера «на цели», пока воздух не ушёл ниже неё на 3 °C: шум датчика не
@@ -61,10 +61,10 @@ static bool workLook(const DryerController &c, uint32_t now, Look &out) {
   }
   case DryerMode::Heating:
   case DryerMode::Drying:
-    out = {atTarget(c) ? Effect::Solid : Effect::Breathe, ledstate::RED};
+    out = {atTarget(c) ? Effect::Solid : Effect::Breathe, idryer::signals::RED};
     return true;
   case DryerMode::PidAutoTune:
-    out = {Effect::Breathe, ledstate::RED};
+    out = {Effect::Breathe, idryer::signals::RED};
     return true;
   default:
     return false;
@@ -72,7 +72,7 @@ static bool workLook(const DryerController &c, uint32_t now, Look &out) {
 }
 
 static Look lookFor(const DryerController &c, uint32_t now) {
-  ledstate::Input in;
+  idryer::signals::Input in;
   in.fault = c.mode() == DryerMode::Error;
   in.errorStored = errlog_count() > 0;
   in.working = workLook(c, now, in.work);
@@ -81,7 +81,7 @@ static Look lookFor(const DryerController &c, uint32_t now) {
   in.linkAgeMs = uartLinkStateAgeMs(now);
   in.ledCount = menu.led_count;
   s_signals.tick(now);
-  return ledstate::choose(in, s_signals, now);
+  return idryer::signals::choose(in, s_signals, now);
 }
 
 static AnimKind animFor(Effect effect) {
@@ -111,7 +111,7 @@ static void updateBudget(const DryerController &c, uint32_t now) {
 void ledsTick(uint32_t now) {
   static uint8_t count = menu.led_count;
   static uint8_t brightness = 0; // в меню минимум 10: первый вызов применит значение
-  static Look shown = {Effect::Solid, ledstate::BLACK};
+  static Look shown = {Effect::Solid, idryer::signals::BLACK};
 
   if (count != menu.led_count) {
     count = menu.led_count;

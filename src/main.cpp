@@ -769,7 +769,7 @@ void handlePendingUartCommands() {
       // Мигание LED или экрана для идентификации устройства
       uint8_t unit = cmd.unitId;
       DEBUG_W("[MAIN] FIND command for unit %d - blinking", unit);
-      ledsNotify(ledstate::Signal::Find);
+      ledsNotify(idryer::signals::Signal::Find);
       break;
     }
 
@@ -874,14 +874,14 @@ void safety_supervisor_tick(uint32_t now) {
         ctrl->setMode(DryerMode::Idle);
       }
       sendUartErrorEventThrottled(&ev, now);
-      ledsNotify(ledstate::Signal::UnitStopped);
+      ledsNotify(idryer::signals::Signal::UnitStopped);
       DEBUG_E("Stopping unit %u due to error", ev.ctrl_id);
       break;
     }
     case ERRSEV_WARNING:
       DEBUG_W("%s", line);
       sendUartErrorEventThrottled(&ev, now);
-      ledsNotify(ledstate::Signal::Warning);
+      ledsNotify(idryer::signals::Signal::Warning);
       break;
     case ERRSEV_INFO:
       sendUartErrorEventThrottled(&ev, now);
