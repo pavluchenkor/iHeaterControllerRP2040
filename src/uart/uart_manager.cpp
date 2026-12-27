@@ -1,4 +1,5 @@
 #include "uart_manager.h"
+#include "link_identity.h"
 #include "ota_proxy_rp.h"
 
 #define KASYAK_FINDER 1
@@ -70,6 +71,7 @@ static PendingUartCommand g_uart_cmd_queue[UART_CMD_QUEUE_SIZE];
 static volatile uint8_t g_uart_cmd_head = 0;
 static volatile uint8_t g_uart_cmd_tail = 0;
 static bool g_uart_link_ready = false;
+static LinkIdentity g_link_identity;
 static bool g_uart_link_just_up = false;   // Hello принят, состояние ещё не отправлено
 static bool g_uart_link_info_available = false;
 static uint32_t g_uart_link_ip = 0;
@@ -196,7 +198,9 @@ void initUartBridge(ISerial *serial, uint32_t baudRate) {
   uartBridge.setWsStatusHandler(handleUartWsStatus);
 
   // DRYER paired OTA — приёмник прошивки RP через UART-мост (Этап 3).
-  uartBridge.setOtaAnnounceForMcuHandler(ota_rp::onAnnounce);
+  uartBridge.setOtaAnnounceForMcuHandler([](const idryer::UartOtaAnnounceForMcuPayload &p, const idryer::UartFrameHeader &h) {
+    if (!g_link_identity.foreign()) ota_rp::onAnnounce(p, h);
+  });
   uartBridge.setOtaChunkForMcuHandler(ota_rp::onChunkFragment);
   // Этап 5: периодический OtaStatus от ESP — обновляет partnerReady-state.
   uartBridge.setOtaStatusHandler([](const idryer::UartOtaStatusPayload &p, const idryer::UartFrameHeader &) { ota_rp::onPartnerStatus(p); });
@@ -374,6 +378,12 @@ bool sendUartClaimStart() {
 void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::UartFrameHeader &header) {
   DEBUG_I("Command: code=%d, state=%d, unitId=%d", payload.command, payload.targetState, payload.unitId);
 
+  if (!g_link_identity.allows(payload.command)) {
+    DEBUG_W("[GATE] rejected cmd=%d (foreign link)", payload.command);
+    uartBridge.sendCommandAck(header.sequence, idryer::UartErrCode::ExternalCmdIgnored);
+    return;
+  }
+
   // Gate: ignore_external_cmd (source-of-truth — menu/NVS, синхронизация на
   // ESP-стороне через UART Status). Блокирует команды-действия (Start, Stop,
   // Find, ClearErrors). Whitelist read/diag: GetConfig,
@@ -492,12 +502,11 @@ void handleUartHello(const idryer::UartHelloPayload &payload, const idryer::Uart
   uint8_t link_major = (payload.firmwareVersion >> 16) & 0xFF;
   uint8_t mcu_major = VERSION_MAJOR;
 
-  // Link другого прибора: обновление через него не просим. Старый link тип не сообщает.
-  const bool foreign_link = payload.deviceType != idryer::UartDeviceType::Unknown &&
-                            payload.deviceType != idryer::UartDeviceType::Heater;
-
-  if (foreign_link) {
-    DEBUG_E("Foreign link: type=%u, update is not requested", (unsigned)payload.deviceType);
+  g_link_identity.onHello(payload.deviceType);
+  if (g_link_identity.foreign()) {
+    // Обновление через чужой link не просим. Hello ниже отправляем: по нему link узнает контроллер.
+    DEBUG_E("Foreign link: type=%u, only Stop is accepted", (unsigned)payload.deviceType);
+    ledsNotify(idryer::signals::Signal::WrongMcu);
   } else if (link_major != mcu_major) {
     DEBUG_C("Protocol version mismatch: MCU=%u, LINK=%u", mcu_major, link_major);
 
@@ -910,6 +919,11 @@ void sendConfigDelta(uint16_t itemId, uint8_t unit) {
 
 // Обработчик legacy ConfigPush (без фрагментации, старый формат)
 void handleUartConfigPush(const idryer::UartConfigChunkPayload &payload, uint8_t dataLen, const idryer::UartFrameHeader &header) {
+  if (g_link_identity.foreign()) {
+    uartBridge.sendConfigAck(header.sequence, idryer::UartErrCode::ExternalCmdIgnored);
+    return;
+  }
+
   Serial.printf("\n[UART_RX] ConfigPush %u bytes: %.*s\n", dataLen, dataLen, payload.data);
 
   // Парсим JSON
