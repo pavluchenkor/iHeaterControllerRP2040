@@ -74,6 +74,7 @@
 // LED-лента. Блок питания 5 В 2 А: минус плата, ESP32 и серво, минус запас 20 %.
 #define LED_BUDGET_MA 750       // ток ленты, мА
 #define LED_BUDGET_SERVO_MA 400 // то же, пока движется серво
+#define LED_COOL_COLOR 0xFFD200 // плавное охлаждение
 #define LED_COOL_END_SCALE 40   // яркость в конце плавного охлаждения, 0..255
 
 #define ALPHA 0.05f // 0.1f

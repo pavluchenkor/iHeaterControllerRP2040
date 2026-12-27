@@ -21,6 +21,10 @@ const char *uartLinkSsid();
 // ESP в режиме настройки Wi-Fi: последний heartbeat пришёл с WifiSetup и не
 // старше UART_LINK_LOSS_MS — ESP могли выключить посреди настройки.
 bool uartLinkWifiSetup();
+// Код UartLinkCloudState из последнего heartbeat; ledstate::LINK_UNKNOWN — его
+// не было или он старше UART_LINK_LOSS_MS.
+uint8_t uartLinkState(uint32_t now);
+uint32_t uartLinkStateAgeMs(uint32_t now);
 
 // =============================================================================
 // ОЧЕРЕДЬ ОТЛОЖЕННЫХ КОМАНД ДЛЯ MAIN LOOP

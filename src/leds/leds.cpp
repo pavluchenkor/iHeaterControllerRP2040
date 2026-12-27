@@ -9,18 +9,15 @@
 #include "error/error_eelog.h"
 #include "hardware/hardware.h"
 #include "menu/menu_state.h"
+#include "uart/uart_manager.h"
+
+using ledstate::Effect;
+using ledstate::Look;
 
 static CRGB s_leds[IDRYER_LED_MAX];
 static LedStripExecutor s_strip(s_leds, IDRYER_LED_MAX);
 
-static uint32_t s_notifyColor = 0;
-static uint32_t s_notifyStartMs = 0;
-static uint32_t s_notifyMs = 0; // 0 — сигнала нет
-
-struct Look {
-  AnimKind anim;
-  CRGB color;
-};
+static ledstate::Signals s_signals;
 
 // Библиотека вычитает из бюджета ток платы ESP32. У нас бюджет только на ленту.
 static void setStripBudget(uint16_t mA) { s_strip.setMaxCurrentMa(mA + kMaEsp); }
@@ -33,10 +30,11 @@ void ledsBegin() {
   animationsWire(&s_strip);
 }
 
-void ledsNotify(uint32_t color, uint32_t durationMs) {
-  s_notifyColor = color;
-  s_notifyStartMs = millis();
-  s_notifyMs = durationMs;
+void ledsNotify(ledstate::Signal signal) { s_signals.start(signal, millis()); }
+
+void ledsClearErrors() {
+  s_signals.cancel(ledstate::Signal::UnitStopped);
+  s_signals.cancel(ledstate::Signal::Warning);
 }
 
 // Камера «на цели», пока воздух не ушёл ниже неё на 3 °C: шум датчика не
@@ -48,34 +46,51 @@ static bool atTarget(const DryerController &c) {
   return reached = gap <= (reached ? 3.0f : 1.0f);
 }
 
-static Look lookFor(const DryerController &c, uint32_t now) {
-  if (!menu.led_indication) return {AnimKind::Solid, CRGB(LedColors::WHITE)};
-
-  const DryerMode mode = c.mode();
-  if (mode == DryerMode::Error) return {AnimKind::Blink, CRGB(LedColors::RED)};
-  if (s_notifyMs != 0) {
-    if (now - s_notifyStartMs < s_notifyMs) return {AnimKind::Blink, CRGB(s_notifyColor)};
-    s_notifyMs = 0;
-  }
-
-  switch (mode) {
+// Вид работы. false — контроллер ничего не делает.
+static bool workLook(const DryerController &c, uint32_t now, Look &out) {
+  switch (c.mode()) {
   case DryerMode::Cooling: {
     // К концу охлаждения яркость падает до LED_COOL_END_SCALE.
     const uint32_t totalMs = c.getStatusDurationMinutes() * 60000UL;
     const uint32_t leftMs = c.getStatusTotalRemainingSeconds(now) * 1000UL;
     const uint8_t scale = totalMs ? LED_COOL_END_SCALE + (uint64_t)(255 - LED_COOL_END_SCALE) * leftMs / totalMs : LED_COOL_END_SCALE;
-    CRGB color(LedColors::YELLOW);
-    return {AnimKind::Solid, color.nscale8_video(scale)};
+    CRGB color(LED_COOL_COLOR);
+    color.nscale8_video(scale);
+    out = {Effect::Solid, (uint32_t)color.r << 16 | (uint32_t)color.g << 8 | color.b};
+    return true;
   }
   case DryerMode::Heating:
   case DryerMode::Drying:
-    return {atTarget(c) ? AnimKind::Solid : AnimKind::Breathe, CRGB(LedColors::RED)};
+    out = {atTarget(c) ? Effect::Solid : Effect::Breathe, ledstate::RED};
+    return true;
   case DryerMode::PidAutoTune:
-    return {AnimKind::Breathe, CRGB(LedColors::RED)};
+    out = {Effect::Breathe, ledstate::RED};
+    return true;
   default:
-    // Нагрев стоит, но ошибка не сброшена.
-    if (errlog_count() > 0) return {AnimKind::Blink, CRGB(LedColors::RED)};
-    return {AnimKind::Wave, CRGB(LedColors::WHITE)};
+    return false;
+  }
+}
+
+static Look lookFor(const DryerController &c, uint32_t now) {
+  ledstate::Input in;
+  in.fault = c.mode() == DryerMode::Error;
+  in.errorStored = errlog_count() > 0;
+  in.working = workLook(c, now, in.work);
+  in.indication = menu.led_indication;
+  in.link = uartLinkState(now);
+  in.linkAgeMs = uartLinkStateAgeMs(now);
+  in.ledCount = menu.led_count;
+  s_signals.tick(now);
+  return ledstate::choose(in, s_signals, now);
+}
+
+static AnimKind animFor(Effect effect) {
+  switch (effect) {
+  case Effect::Blink: return AnimKind::Blink;
+  case Effect::Breathe: return AnimKind::Breathe;
+  case Effect::Chase: return AnimKind::Scanner;
+  case Effect::Wave: return AnimKind::Wave;
+  default: return AnimKind::Solid;
   }
 }
 
@@ -96,7 +111,7 @@ static void updateBudget(const DryerController &c, uint32_t now) {
 void ledsTick(uint32_t now) {
   static uint8_t count = menu.led_count;
   static uint8_t brightness = 0; // в меню минимум 10: первый вызов применит значение
-  static Look shown = {AnimKind::Solid, CRGB(CRGB::Black)};
+  static Look shown = {Effect::Solid, ledstate::BLACK};
 
   if (count != menu.led_count) {
     count = menu.led_count;
@@ -110,10 +125,11 @@ void ledsTick(uint32_t now) {
   const DryerController &c = *controllers[0];
   updateBudget(c, now);
 
-  const Look look = lookFor(c, now);
-  if (look.anim != shown.anim || look.color != shown.color) {
+  // Свежее время: сигнал мог начаться позже, чем взят now этого прохода.
+  const Look look = lookFor(c, millis());
+  if (!(look == shown)) {
     shown = look;
-    animationsSetBase(true, look.anim, look.color);
+    animationsSetBase(true, animFor(look.effect), CRGB(look.color));
   }
   animationsLoop(now);
 }

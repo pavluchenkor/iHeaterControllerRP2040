@@ -102,6 +102,8 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 - [x] Current limiter: 750 mA, 400 mA while the servo moves, then the brightness returns smoothly. The budgets are in `src/configuration.h`.
 - [ ] Measure the strip current and check the limiter on a long strip. The current is now estimated by the library model.
 - [ ] Check the servo model and its stall current. The 350 mA value is an estimate.
+- [ ] Any log record turns on the red "error not cleared" blink, a warning too. The firmware does not post warnings now. When it does, decide which records turn on red.
+- [ ] If the link reports "online" right after "no network", the "Wi-Fi connected" and "online" signals start together. Then only green is visible for 3 s.
 
 ## 7. Notification and counters
 

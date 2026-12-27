@@ -86,7 +86,7 @@ static void clearAllErrors() {
       DEBUG_I("[MAIN] Unit %d reset from Error to Idle", i);
     }
   }
-  ledsNotify(LedColors::GREEN, 3000);
+  ledsClearErrors();
 }
 
 static const char *modeName(DryerMode m) {
@@ -769,7 +769,7 @@ void handlePendingUartCommands() {
       // Мигание LED или экрана для идентификации устройства
       uint8_t unit = cmd.unitId;
       DEBUG_W("[MAIN] FIND command for unit %d - blinking", unit);
-      ledsNotify(LedColors::CYAN, 10000);
+      ledsNotify(ledstate::Signal::Find);
       break;
     }
 
@@ -874,14 +874,14 @@ void safety_supervisor_tick(uint32_t now) {
         ctrl->setMode(DryerMode::Idle);
       }
       sendUartErrorEventThrottled(&ev, now);
-      ledsNotify(LedColors::ORANGE, 9000);
+      ledsNotify(ledstate::Signal::UnitStopped);
       DEBUG_E("Stopping unit %u due to error", ev.ctrl_id);
       break;
     }
     case ERRSEV_WARNING:
       DEBUG_W("%s", line);
       sendUartErrorEventThrottled(&ev, now);
-      ledsNotify(LedColors::YELLOW, 3000);
+      ledsNotify(ledstate::Signal::Warning);
       break;
     case ERRSEV_INFO:
       sendUartErrorEventThrottled(&ev, now);

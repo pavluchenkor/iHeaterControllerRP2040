@@ -75,7 +75,9 @@ static bool g_uart_link_info_available = false;
 static uint32_t g_uart_link_ip = 0;
 static char g_uart_link_ssid[33] = {0};
 static bool g_claimed_blinked = false;
-static uint8_t g_prev_cloud_state = 0; // предыдущее значение cloudState (LinkCloudState::Idle)
+// Состояние связи link из heartbeat. Время нужно ленте и на случай, если ESP выключили.
+static ledstate::LinkState g_link_state(idryer::UART_LINK_LOSS_MS);
+static uint8_t g_prev_cloud_state = 0; // последнее полученное значение, 0 — Idle
 
 bool enqueueUartCommand(idryer::UartCmdCode code, uint8_t unitId, uint32_t arg0, uint32_t arg1) {
   uint8_t next_head = (g_uart_cmd_head + 1) % UART_CMD_QUEUE_SIZE;
@@ -98,10 +100,6 @@ bool enqueueUartCommand(idryer::UartCmdCode code, uint8_t unitId, uint32_t arg0,
   return true;
 }
 
-// Режим настройки Wi-Fi на ESP — из heartbeat. Время приёма нужно, чтобы QR не
-// висел, если ESP выключили посреди настройки.
-static bool g_link_wifi_setup = false;
-static uint32_t g_last_heartbeat_ms = 0;
 
 bool uartLinkReady() { return g_uart_link_ready; }
 bool uartLinkJustUp() { return g_uart_link_just_up; }
@@ -110,8 +108,10 @@ bool uartLinkInfoAvailable() { return g_uart_link_info_available; }
 uint32_t uartLinkIp() { return g_uart_link_ip; }
 const char *uartLinkSsid() { return g_uart_link_ssid; }
 bool uartLinkWifiSetup() {
-  return g_link_wifi_setup && (uint32_t)(millis() - g_last_heartbeat_ms) < idryer::UART_LINK_LOSS_MS;
+  return uartLinkState(millis()) == ledstate::LINK_WIFI_SETUP;
 }
+uint8_t uartLinkState(uint32_t now) { return g_link_state.code(now); }
+uint32_t uartLinkStateAgeMs(uint32_t now) { return g_link_state.ageMs(now); }
 
 bool dequeueUartCommand(PendingUartCommand *out) {
   // Проверяем пустоту очереди
@@ -540,34 +540,27 @@ void handleUartHelloAck(const idryer::UartHelloAckPayload &payload, const idryer
 
 void handleUartHeartbeat(const idryer::UartHeartbeatPayload &payload, const idryer::UartFrameHeader &header) {
   g_uart_link_ready = true;
-  g_last_heartbeat_ms = millis();
   controllers[0]->noteLinkAlive(payload.uptimeSeconds);
-  g_link_wifi_setup = (payload.cloudState == idryer::UartLinkCloudState::WifiSetup);
+  g_link_state.onHeartbeat(static_cast<uint8_t>(payload.cloudState), millis());
 
   // Отслеживаем переходы cloudState для LED индикации
   uint8_t newState = static_cast<uint8_t>(payload.cloudState);
   uint8_t oldState = g_prev_cloud_state;
 
-  // Сеть есть — всё после WifiConnecting, кроме WifiSetup: он добавлен в конец
-  // перечисления, но означает, что ESP ещё ждёт пароль.
-  auto netUp = [](uint8_t s) {
-    return s > (uint8_t)idryer::UartLinkCloudState::WifiConnecting && s != (uint8_t)idryer::UartLinkCloudState::WifiSetup;
-  };
-
   if (newState != oldState) {
     DEBUG_W("CloudState: %u -> %u", oldState, newState);
 
     // WiFi подключён (вышли из WifiConnecting / WifiSetup)
-    if (netUp(newState) && !netUp(oldState)) {
-      ledsNotify(LedColors::GREEN, 3000);
+    if (ledstate::linkHasNetwork(newState) && !ledstate::linkHasNetwork(oldState)) {
+      ledsNotify(ledstate::Signal::WifiConnected);
       g_uart_link_info_available = true;
-      DEBUG_W("WiFi connected — green blink");
+      DEBUG_W("WiFi connected");
     }
 
     // MQTT подключён (Online = 7)
     if (newState == (uint8_t)idryer::UartLinkCloudState::Online && oldState != (uint8_t)idryer::UartLinkCloudState::Online) {
-      ledsNotify(LedColors::BLUE, 3000);
-      DEBUG_W("MQTT online — blue blink");
+      ledsNotify(ledstate::Signal::Online);
+      DEBUG_W("MQTT online");
     }
 
     g_prev_cloud_state = newState;
@@ -589,12 +582,12 @@ void handleUartClaimStatus(const idryer::UartClaimStatusPayload &payload, const 
           payload.pin, payload.expiresAt, now, payload.remainingSeconds);
   if (payload.status == idryer::UartClaimStatus::Claimed) {
     if (!g_claimed_blinked) {
-      ledsNotify(LedColors::BLUE, 5000);
+      ledsNotify(ledstate::Signal::Bound);
       g_claimed_blinked = true;
     }
   } else if (payload.status == idryer::UartClaimStatus::Error) {
     // ESP32 detected RP2040 serial mismatch — show error indication on LED strip.
-    ledsNotify(LedColors::RED, 10000);
+    ledsNotify(ledstate::Signal::WrongMcu);
     g_claimed_blinked = false;
     DEBUG_E("ESP32 ClaimStatus: ERROR (mcuSerial mismatch — wrong RP2040 connected)");
   } else {
@@ -606,7 +599,7 @@ void handleUartClaimStatus(const idryer::UartClaimStatusPayload &payload, const 
 void handleUartClaimComplete(const idryer::UartClaimCompletePayload &payload, const idryer::UartFrameHeader &header) {
   DEBUG_I("ESP32 ClaimComplete: success=%u deviceId='%s'", payload.success, payload.deviceId);
   if (payload.success && !g_claimed_blinked) {
-    ledsNotify(LedColors::BLUE, 5000);
+    ledsNotify(ledstate::Signal::Bound);
     g_claimed_blinked = true;
   }
   claim_on_complete(payload, millis());

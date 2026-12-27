@@ -46,9 +46,11 @@ The timer operates as in `CHAMBER HEAT`. When the time ends, the heater turns of
 | Controlled cooling | Yellow, the brightness decreases |
 | Error | Red, blinking |
 
-If `INDICATION` is off, the strip is white.
+If `INDICATION` is off, the strip is white. The strip always shows a fault, an error that is not cleared, and "Find device".
 
-Wi-Fi and portal signals: [What the LED strip shows: Wi-Fi and portal](https://github.com/pavluchenkor/iDryer-Link/blob/main/docs/en/led-signals.md). The device switches to them with a new firmware version, see the changelog.
+On a strip with 1–2 LEDs, the color is on for 1 s and off for 1 s instead of the running light.
+
+Wi-Fi and portal signals: [What the LED strip shows: Wi-Fi and portal](https://github.com/pavluchenkor/iDryer-Link/blob/main/docs/en/led-signals.md).
 
 ### FLAP
 
