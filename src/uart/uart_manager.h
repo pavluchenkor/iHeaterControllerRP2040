@@ -4,11 +4,14 @@
 #include "../error/error_bus.h"
 #include "../menu/menu_state.h"
 #include "claiming/claiming.h"
+#include "link_serial.h"
 #include <WorkTimeCounter.h>
 #include <uart/uart_bridge.h>
 
 // Глобальный объект UartBridge
 extern idryer::UartBridge uartBridge;
+// Порт link, см. link_serial.h
+extern LinkSerial linkSerial;
 
 // Флаг готовности LINK (ESP) — устанавливается при HelloAck/Heartbeat
 bool uartLinkReady();

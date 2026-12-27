@@ -117,7 +117,8 @@ DryerInputs readDryerInputs(uint8_t unit, uint32_t now) {
 }
 
 // ----------------- LINK -----------------
-// Link подключается только к UART0 (GPIO16/17). Наличие фиксируется при старте.
+// Link подключается только к UART0 (GPIO16/17). Наличие фиксируется при старте
+// или по первому верному кадру, если link включился позже.
 static bool g_link_present = false;
 void setLinkPresent(bool present) { g_link_present = present; }
 bool hasLink() { return g_link_present; }

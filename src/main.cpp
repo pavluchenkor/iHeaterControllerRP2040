@@ -54,9 +54,9 @@ WorkTimeCounter wtc;
 #include <hal/hal_arduino.h>
 using namespace idryer::hal;
 
-// Link — только UART0 (GPIO16/17). uartSerialPtr != nullptr, если link ответил при старте.
+// Link — только UART0 (GPIO16/17).
 ArduinoSerial uartSerial1(Serial1);
-ArduinoSerial *uartSerialPtr = nullptr;
+LinkSerial linkSerial(uartSerial1);
 
 void serviceTasks(uint32_t now);
 void handlePendingUartCommands();
@@ -472,13 +472,14 @@ void setup() {
 
   initArduinoHal(&Serial); // нужен до initUartBridge
   if (g_hal && g_hal->logger) g_hal->logger->setLevel(idryer::hal::LogLevel::Warning);
-  initUartBridge(&uartSerial1, UART_BAUD_RATE);
+  initUartBridge(&linkSerial, UART_BAUD_RATE);
   DEBUG_I("UartBridge initialized on Serial1");
 
   uint32_t initStartTime = millis();
   const uint32_t minInitTime = 3000; // Минимум 3 секунды на инициализацию
 
   // Ждём до 10000ms, отправляя Hello Request каждую секунду
+  bool linkFound = false;
   {
     uint32_t deadline = millis() + 10000;
     uint32_t startTime = millis();
@@ -506,7 +507,7 @@ void setup() {
 
       // Проверяем ответ
       if (Serial1.available() > 0) {
-        uartSerialPtr = &uartSerial1;
+        linkFound = true;
         uint32_t elapsed = millis() - startTime;
         DEBUG_I("✓ Link detected on GPIO%d/GPIO%d (t=%dms, checks=%lu, probes=%lu)", CRADLE_TX_PIN, CRADLE_RX_PIN, (int)elapsed, checks, probeAttempts);
         break;
@@ -523,7 +524,7 @@ void setup() {
       delay(1);
     }
 
-    if (uartSerialPtr == nullptr) {
+    if (!linkFound) {
       DEBUG_I("✗ Link detection timeout (no data, checks=%lu, probes=%lu)", checks, probeAttempts);
     }
   }
@@ -541,16 +542,15 @@ void setup() {
   // КРИТИЧНО: Инициализируем UART ДО SoftPWM чтобы избежать конфликта с ISR
   // initUartBridge вызывается повторно — сбрасывает состояние парсера после probe
   initArduinoHal(&Serial);
-  if (uartSerialPtr) {
-    setLinkPresent(true);
-    initUartBridge(uartSerialPtr, UART_BAUD_RATE);
-    // Paired OTA — RP receiver: выделяем frag-буфер и монтируем LittleFS.
-    ota_rp::begin();
-    DEBUG_I("[LINK] GPIO%d/GPIO%d — OK", CRADLE_TX_PIN, CRADLE_RX_PIN);
-  } else {
-    Serial1.end(); // освобождаем GPIO16/17
-    DEBUG_I("[LINK] Link not found!");
-  }
+  // Link не ответил — порт остаётся открытым, поиск продолжается в loop().
+  setLinkPresent(linkFound);
+  linkSerial.setSearching(!linkFound);
+  initUartBridge(&linkSerial, UART_BAUD_RATE);
+  // Paired OTA — RP receiver: выделяем frag-буфер и монтируем LittleFS. Всегда
+  // при старте: link может появиться во время нагрева.
+  ota_rp::begin();
+  if (linkFound) DEBUG_I("[LINK] GPIO%d/GPIO%d — OK", CRADLE_TX_PIN, CRADLE_RX_PIN);
+  else DEBUG_W("[LINK] Link not found, still listening");
 
   // delay(200);
 // ----------------- SOFT PWM -----------------
@@ -642,11 +642,10 @@ void loop() {
   serviceSerialDebugCommands();
   debugBedTick(millis());
 
-  if (hasLink()) {
-    uartBridge.loop();
-    watchdog_update();
-    handlePendingUartCommands();
-  }
+  linkSerial.startPass();
+  uartBridge.loop();
+  watchdog_update();
+  handlePendingUartCommands();
 
   safety_supervisor_tick(millis());
 
@@ -661,7 +660,8 @@ void loop() {
     g_verbose_logs = !anyActive;
     // Синхронизируем уровень HAL-логгера с тем же гейтом
     if (g_hal && g_hal->logger) {
-      g_hal->logger->setLevel(idryer::hal::LogLevel::Warning);
+      // Пока link не найден, на его входе бывают помехи: ошибки кадров не печатаем.
+      g_hal->logger->setLevel(hasLink() ? idryer::hal::LogLevel::Warning : idryer::hal::LogLevel::None);
     }
   }
 

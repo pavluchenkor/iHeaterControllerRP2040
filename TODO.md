@@ -136,6 +136,7 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 | ZH | 受控冷却 | 开始受控冷却 |
 
 - [x] Hello sends the `Heater` type. Humidity is declared only if the SHT31 is found.
+- [ ] Search for the link after startup: tested in simulation. Test on the board: start the controller without the link, start the link one minute later.
 - Build iDryer Link for iHeater with this menu and `version.h`. Link compares its major version with the controller major version.
 - Add iHeater to the portal and the app: modes, menu, OTA, flasher-portal.
 - [x] Heating from the printer (`PRINTER` flag). Tested in the simulation, test it with the link. The link makes the decision (see the `idryer-link` TODO). The controller does this:

@@ -470,7 +470,17 @@ void handleUartCommand(const idryer::UartCmdPayload &payload, const idryer::Uart
   }
 }
 
+// Верный кадр от link, который не ответил при старте. true — link найден сейчас.
+static bool linkFoundLate() {
+  if (hasLink()) return false;
+  linkSerial.setSearching(false);
+  setLinkPresent(true);
+  DEBUG_W("[LINK] Link found after startup");
+  return true;
+}
+
 void handleUartHello(const idryer::UartHelloPayload &payload, const idryer::UartFrameHeader &header) {
+  linkFoundLate(); // Hello отправляем ниже
   DEBUG_W("ESP32 Hello Request received");
   g_uart_link_ready = true;
   // Связь поднялась — экранам нужно состояние немедленно, а не через таймер
@@ -527,6 +537,7 @@ void handleUartHello(const idryer::UartHelloPayload &payload, const idryer::Uart
 }
 
 void handleUartHelloAck(const idryer::UartHelloAckPayload &payload, const idryer::UartFrameHeader &header) {
+  if (linkFoundLate()) sendHello(menu, wtc, false);
   g_uart_link_ip = payload.ipAddress;
   strncpy(g_uart_link_ssid, payload.ssid, sizeof(g_uart_link_ssid) - 1);
   g_uart_link_ssid[sizeof(g_uart_link_ssid) - 1] = '\0';
@@ -539,6 +550,7 @@ void handleUartHelloAck(const idryer::UartHelloAckPayload &payload, const idryer
 }
 
 void handleUartHeartbeat(const idryer::UartHeartbeatPayload &payload, const idryer::UartFrameHeader &header) {
+  if (linkFoundLate()) sendHello(menu, wtc, false);
   g_uart_link_ready = true;
   controllers[0]->noteLinkAlive(payload.uptimeSeconds);
   g_link_state.onHeartbeat(static_cast<uint8_t>(payload.cloudState), millis());
@@ -606,6 +618,7 @@ void handleUartClaimComplete(const idryer::UartClaimCompletePayload &payload, co
 }
 
 void handleUartError(const idryer::UartErrorPayload &payload, bool remote) {
+  if (!hasLink()) return; // помехи на входе без link
   DEBUG_E("%s error: code=%d", remote ? "Remote" : "Local", payload.code);
   // CrcMismatch/InvalidPayload на kind=OtaChunkForMcu означает что фрагмент
   // битый. Если не сбросить frag-accumulator, следующий валидный FRAGMENT
