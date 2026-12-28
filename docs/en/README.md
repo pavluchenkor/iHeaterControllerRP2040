@@ -18,7 +18,7 @@ The board operates with one of two firmwares.
 | Standalone firmware | The board | This documentation |
 | Klipper | The Klipper host | The `klipper/` folder of the repository |
 
-The portal and the app operate with the standalone firmware through the iDryer Link module (ESP32-C3).
+The portal and the app operate with the standalone firmware through the [iDryer Link module](installation/link.md) (ESP32-C3).
 
 ## Modes
 
@@ -32,6 +32,7 @@ The portal and the app operate with the standalone firmware through the iDryer L
 
 - [Quick start](quick-start.md)
 - [Controller firmware](installation/firmware-install.md)
+- [iDryer Link module](installation/link.md)
 - [Wiring](hardware/wiring.md)
 - [Menu and modes](operation/menu-manual.md)
 - [Test protocol](operation/test-protocol.md)

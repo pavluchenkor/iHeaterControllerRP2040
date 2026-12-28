@@ -14,7 +14,7 @@ Russian version: [README.ru.md](README.ru.md).
 
 </div>
 
-Documentation: [docs/en](docs/en/README.md).
+Documentation: [docs/en](docs/en/README.md). First start: [quick start](docs/en/quick-start.md).
 
 ## Control methods
 
@@ -33,7 +33,7 @@ The same board operates with one of two firmwares:
 - Temperature and humidity sensor: SHT31, I2C address `0x44`. The sensor is optional.
 - RGB LED strip output.
 - Servo output: damper or filter.
-- UART connection to the iDryer Link Wi-Fi module.
+- Sockets for the iDryer Link module (ESP32-C3 Super Mini). The module needs the firmware for iHeater, the dryer firmware is not suitable: [instructions](docs/en/installation/link.md).
 
 ## Build
 

@@ -61,6 +61,10 @@ Contact order from top to bottom, as in the picture:
 - `NPXL`: signal, 5 V, GND.
 - `SRV`: signal, 5 V, GND.
 
+## Link module
+
+The module goes into the two `LINK` sockets. For the installation steps, see [iDryer Link module](../installation/link.md#installation-on-the-board).
+
 ## 5 V power jumper
 
 The jumper selects the power source of the low-voltage section.

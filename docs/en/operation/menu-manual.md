@@ -62,6 +62,10 @@ Wi-Fi and portal signals: [What the LED strip shows: Wi-Fi and portal](https://g
 
 The flap is closed after a restart.
 
+### AIR QUALITY
+
+The items of the `AIR QUALITY` section have no effect yet. They are for the air quality sensor, which the firmware does not support yet.
+
 ### BED TRIGGER
 
 The trigger starts chamber heat from the bed temperature. It needs the T3 thermistor.
@@ -114,6 +118,9 @@ If the item is on, cooling starts automatically after chamber heat ends. The tar
 | `MAX TEMP` (heater) | 35…150 °C | 130 |
 | `MAX AIR TEMP` | 35…80 °C | 80 |
 | `DELTA` | 0…55 °C | 40 |
+| `DELTA ABS/%` | on/off | off |
+
+`DELTA` is how much hotter than the air target the heater can be. If `DELTA ABS/%` is on, the value is a percentage of the target.
 
 **Do not set `MAX TEMP` higher than the heater housing can withstand.**
 
@@ -141,4 +148,4 @@ An open circuit, a short circuit or an out-of-range value of T1 or T2 stops the 
 
 1. Disconnect the device from the mains.
 2. Correct the cause.
-3. Turn on the power and clear the error with the `errclear` command.
+3. Turn on the power and press `Clear errors` in the app. Over USB, use the `errclear` command.
