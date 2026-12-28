@@ -230,6 +230,17 @@ private:
     bool approaching = false; // идём по лестнице
     float err = 0.0f;         /// интеграл недогрева
     uint32_t lastTickMs = 0;  // 1 Гц тик для интеграла
+    // Средние: шум датчиков не должен выглядеть ни приростом, ни падением мощности
+    struct Sample {
+      float heater = 0.0f;
+      float setpoint = 0.0f;
+      float duty = 0.0f;
+    };
+    Sample tickSum;           // сумма замеров текущего тика
+    uint16_t tickCount = 0;
+    Sample avg[VH_AVG_TICKS]; // средние последних тиков
+    uint8_t avgPos = 0;
+    uint8_t avgCount = 0;
     // Лестница
     float goalTemp = 0.0f;       // текущая ступень: T_now + menu.vh_heating_gain[idx]
     uint32_t goalDeadlineMs = 0; // дедлайн на взятие ступени

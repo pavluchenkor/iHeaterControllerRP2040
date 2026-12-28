@@ -923,7 +923,14 @@ void DryerController::resetVerifyHeater_(uint32_t nowMs, float heater_temp) {
 }
 
 bool DryerController::verifyHeaterUpdate_(uint32_t nowMs, float heater_temp, float heater_setpoint, float duty01, uint8_t idx) {
-  // Проверка времени в начале - функция работает не чаще VH_TICK_PERIOD_MS
+  if (isfinite(heater_temp) && isfinite(heater_setpoint)) {
+    vh_.tickSum.heater += heater_temp;
+    vh_.tickSum.setpoint += heater_setpoint;
+    vh_.tickSum.duty += duty01;
+    vh_.tickCount++;
+  }
+
+  // Дальше функция работает не чаще VH_TICK_PERIOD_MS
   if ((uint32_t)(nowMs - vh_.lastTickMs) < VH_TICK_PERIOD_MS) {
     return false;
   }
@@ -937,6 +944,22 @@ bool DryerController::verifyHeaterUpdate_(uint32_t nowMs, float heater_temp, flo
     resetVerifyHeater_(nowMs, heater_temp);
     vh_.armed = false;
     return false;
+  }
+
+  // Дальше heater_temp, heater_setpoint и duty01 — средние за последние VH_AVG_TICKS тиков
+  VerifyHeaterState::Sample &tick = vh_.avg[vh_.avgPos];
+  tick.heater = vh_.tickSum.heater / vh_.tickCount;
+  tick.setpoint = vh_.tickSum.setpoint / vh_.tickCount;
+  tick.duty = vh_.tickSum.duty / vh_.tickCount;
+  vh_.avgPos = (vh_.avgPos + 1) % VH_AVG_TICKS;
+  if (vh_.avgCount < VH_AVG_TICKS) vh_.avgCount++;
+  vh_.tickSum = VerifyHeaterState::Sample{};
+  vh_.tickCount = 0;
+  heater_temp = heater_setpoint = duty01 = 0.0f;
+  for (uint8_t i = 0; i < vh_.avgCount; i++) {
+    heater_temp += vh_.avg[i].heater / vh_.avgCount;
+    heater_setpoint += vh_.avg[i].setpoint / vh_.avgCount;
+    duty01 += vh_.avg[i].duty / vh_.avgCount;
   }
 
   // Вычисляем пороги ARM/DISARM с автоматическим гистерезисом

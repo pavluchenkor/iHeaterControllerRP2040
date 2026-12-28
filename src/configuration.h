@@ -11,6 +11,7 @@
 // ---- Verify Heater (klipper-like) ----
 #define VH_HYST_C 5.0f             // зона цели 5C (hysteresis)
 #define VH_TICK_PERIOD_MS 1000UL   // интеграция ошибки раз в 1s
+#define VH_AVG_TICKS 8             // проверка видит средние за 8 тиков (8s), а не один замер
 #define VH_DISARM_PWM_OFFSET 0.05f // автоматический отступ от vh_arm_pwm_min для DISARM (5%)
 #define VH_SNAPSHOT_RISE_C 1.0f    // setpoint вырос на >1°C - ждем нагрев - новый snapshot
 #define VH_SNAPSHOT_FALL_C 1.0f    // setpoint упал на >1°C - новый snapshot, err не сбрасываем
