@@ -13,7 +13,7 @@
 #define VH_TICK_PERIOD_MS 1000UL   // интеграция ошибки раз в 1s
 #define VH_DISARM_PWM_OFFSET 0.05f // автоматический отступ от vh_arm_pwm_min для DISARM (5%)
 #define VH_SNAPSHOT_RISE_C 1.0f    // setpoint вырос на >1°C - ждем нагрев - новый snapshot
-#define VH_SNAPSHOT_FALL_C 1.0f    // setpoint упал на >1°C disarm уже не греем
+#define VH_SNAPSHOT_FALL_C 1.0f    // setpoint упал на >1°C - новый snapshot, err не сбрасываем
 
 /* ---- Hardware Configuration ----
  * На плате один контроллер нагрева. Значение должно совпадать с

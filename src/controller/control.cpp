@@ -945,24 +945,21 @@ bool DryerController::verifyHeaterUpdate_(uint32_t nowMs, float heater_temp, flo
 
   // Disarm условия
   if (vh_.armed) {
-    bool shouldDisarm = false;
-    const char *reason = "";
-
     if (duty01 < vhDisarmPwmMax) {
-      shouldDisarm = true;
-      reason = "duty too low";
-    } else if (isfinite(vh_.snapshotTarget) && heater_setpoint <= vh_.snapshotTarget - VH_SNAPSHOT_FALL_C - VH_HYST_C) {
-      // Disarm только если уставка упала на VH_SNAPSHOT_FALL_C + VH_HYST_C (6°C)
-      shouldDisarm = true;
-      reason = "setpoint fell significantly";
-    }
-
-    if (shouldDisarm) {
-      DEBUG_W("VH[%u] DISARMED: %s (duty=%.2f<%.2f, SP=%.1f→%.1f, err=%.1f)", idx, reason, duty01, vhDisarmPwmMax, vh_.snapshotTarget, heater_setpoint, vh_.err);
+      DEBUG_W("VH[%u] DISARMED: duty too low (duty=%.2f<%.2f, SP=%.1f→%.1f, err=%.1f)", idx, duty01, vhDisarmPwmMax, vh_.snapshotTarget, heater_setpoint, vh_.err);
       vh_.armed = false;
       vh_.approaching = false;
       vh_.err = 0.0f;
       vh_.snapshotTarget = NAN;
+    } else if (isfinite(vh_.snapshotTarget) && heater_setpoint <= vh_.snapshotTarget - VH_SNAPSHOT_FALL_C - VH_HYST_C) {
+      // Уставка упала, но мощность высокая: нагрев продолжается. Внешний ПИД качает
+      // уставку на шуме датчика воздуха, поэтому err не сбрасываем.
+      DEBUG_W("VH[%u] NEW SNAPSHOT: SP %.1f→%.1f, T=%.1f, err=%.1f (kept)", idx, vh_.snapshotTarget, heater_setpoint, heater_temp, vh_.err);
+      vh_.snapshotTarget = heater_setpoint;
+      vh_.snapshotAtSetpoint = heater_setpoint;
+      vh_.approaching = true;
+      vh_.goalTemp = heater_temp + menu.vh_heating_gain[idx];
+      vh_.goalDeadlineMs = nowMs + (uint32_t)menu.vh_check_gain_time_s[idx] * 1000UL;
     }
   }
 
