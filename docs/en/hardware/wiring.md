@@ -31,6 +31,9 @@ Attach the thermal fuse to the heater body. It disconnects the mains power if th
 | One-time thermal fuse, for example `RH130` | The circuit stays open until you replace the fuse |
 | `KSD9700` thermal switch | The circuit closes again when it cools down |
 
+!!! danger "Do not turn on the device without a thermal fuse"
+    The firmware checks the heater and its sensor, but it does not replace the thermal fuse. If the sensor comes off, the firmware does not stop the heating immediately. During this time, the heater can become too hot.
+
 !!! danger "Do not replace the thermal fuse with a jumper"
     Without the thermal fuse, nothing disconnects the heater if the electronics fail.
 
