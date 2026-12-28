@@ -6,7 +6,11 @@ Firmware for the iHeater active chamber heater controller on RP2040. The control
 
 Russian version: [README.ru.md](README.ru.md).
 
-> **Status:** in development. Do not use this firmware on a printer yet.
+> **Version 0.1.2. This is a DIY device that uses mains voltage, 110–230 V.**
+>
+> - Do not turn on the device without a 130–135 °C thermal fuse: the firmware does not replace it. [Wiring](docs/en/hardware/wiring.md).
+> - Do not leave the device unattended when it is on.
+> - What is tested and what is not: [test protocol](docs/en/operation/test-protocol.md).
 
 <div align="center">
 

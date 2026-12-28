@@ -107,39 +107,21 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
 
 ## 7. Notification and counters
 
-- At each start of HEATING and DRYING, send a WARNING event: "Turn on the bed at <T> °C". Check how the portal turns events into push messages. A new event type needs a change of `mqtt_contract.yaml` in `idryer-core`.
+- At each start of HEATING and DRYING, send a WARNING event: "Turn on the bed at <T> °C".
 - The counters are done, test on the board.
-- `WorkTimeCounter` writes the EEPROM each minute. Each write erases the same flash sector. Write less often. The same applies to `iDryerControllerV2`.
+- `WorkTimeCounter` writes the EEPROM each minute. Each write erases the same flash sector. Write less often.
 - `heat_session_count`: +1 at each entry to HEATING, DRYING or COOLING.
 - `heat_hours`: hours while any of these modes is active.
 
-## 8. Link, portal, app
+## 8. iDryer Link module
 
 - [x] `mqtt_contract.yaml` has the `heater` profile, the `RAMP_DOWN` mode, the `voc` sensor (SGP40) and the `PRINTER` flag. Product IDs: `iheater_controller` (controller), `iheater_controller_link` (link).
 - [x] Status sends the `RampDown` mode, the Start command with the `RampDown` mode is accepted.
 - [x] The SGP40 (I2C 0x59) is detected at start, the same as the SHT31 (0x44). The `status` command shows both sensors.
 - [ ] SGP40 (the sensor is ordered): driver, `AirQuality` UART message (0x15).
-- [ ] Portal: database migration with the `RAMP_DOWN` status, before the release of the firmware that sends it.
-- [ ] Portal and app: names of the `RAMP_DOWN` mode. The status shows the full name with temperatures: "Controlled cooling: 65 → 40 °C". Hint: "The chamber cools down slowly. The heater turns on at times to keep the part from warping."
-
-| | Section and status | Button |
-|---|---|---|
-| RU | Контролируемое охлаждение | Охладить плавно |
-| EN | Controlled cooling | Cool down slowly |
-| DE | Kontrollierte Kühlung | Kontrolliert kühlen |
-| FR | Refroidissement contrôlé | Refroidir progressivement |
-| ES | Enfriamiento controlado | Enfriar gradualmente |
-| PT | Arrefecimento controlado | Arrefecer gradualmente |
-| PT-BR | Resfriamento controlado | Resfriar gradualmente |
-| CS | Řízené chlazení | Řízeně chladit |
-| JA | 制御冷却 | 制御冷却を開始 |
-| ZH | 受控冷却 | 开始受控冷却 |
-
 - [x] Hello sends the `Heater` type. Humidity is declared only if the SHT31 is found.
 - [ ] Search for the link after startup: tested in simulation. Test on the board: start the controller without the link, start the link one minute later.
-- Build iDryer Link for iHeater with this menu and `version.h`. Link compares its major version with the controller major version.
-- Add iHeater to the portal and the app: modes, menu, OTA, flasher-portal.
-- [x] Heating from the printer (`PRINTER` flag). Tested in the simulation, test it with the link. The link makes the decision (see the `idryer-link` TODO). The controller does this:
+- [x] Heating from the printer (`PRINTER` flag). Tested in the simulation, test it with the link. The link makes the decision. The controller does this:
   - The printer temperature applies to the current heating only. `heat_temp` does not change.
   - While the printer controls the heating, the bed trigger does not operate.
   - The link connection is lost → heat for `printer_wait_min` more minutes. Then start controlled cooling if it is enabled, or stop.
@@ -147,8 +129,3 @@ States: IDLE, HEATING, DRYING, COOLING, ERROR.
   - Manual heating continues when the connection is lost. Printer commands do not stop it.
   - The `heat_temp` and `heat_time` menu items have no effect on the heating from the printer.
   - STOP is effective until the next print.
-
-## 9. Publication
-
-- Replace the `lib/idryer-core` and `lib/idryer-led` symlinks with git submodules.
-- Rewrite the initial commit `e37ad32`. It still contains the RFID PDF files (18 MB).

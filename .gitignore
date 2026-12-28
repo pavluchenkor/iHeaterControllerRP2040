@@ -33,15 +33,8 @@ __pycache__/
 .env.example
 .clang-format
 *.ssproj
-lib/pn5180/knowledge/presence_findings.md
-
 
 # Рабочие черновики и планы — не публикуются
-src/RFID/report-rfid-integration-guide.md
-src/RFID/plan-smart-polling-and-tag-sync.md
-src/RFID/openspool_workflou.md
-src/RFID/PN5180_plan.md
-src/RFID/plan.md
 src/menu/json-link.md
 
 # Локальная разработка: библиотеки iDryer из соседних папок

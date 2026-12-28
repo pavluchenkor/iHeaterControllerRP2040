@@ -2,7 +2,7 @@
 
 Notable changes to the iHeater Controller RP2040 firmware. Russian version: [CHANGELOG.ru.md](CHANGELOG.ru.md).
 
-## [Unreleased]
+## [0.1.2] — 2026-12-28
 
 ### Added
 

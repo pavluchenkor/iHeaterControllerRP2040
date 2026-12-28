@@ -2,7 +2,7 @@
 
 Значимые изменения прошивки iHeater Controller RP2040. English version: [CHANGELOG.md](CHANGELOG.md).
 
-## [Unreleased]
+## [0.1.2] — 2026-12-28
 
 ### Добавлено
 
