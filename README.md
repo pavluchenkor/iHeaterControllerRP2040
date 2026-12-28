@@ -66,7 +66,7 @@ The test turns on the heater for a limited time. The heater stops at 80 °C on t
 
 ## Dependencies
 
-The firmware uses the `idryer-core` library in `lib/idryer-core/`.
+The firmware uses the `idryer-core` and `idryer-led` libraries. PlatformIO downloads them during the build.
 
 ## License
 
