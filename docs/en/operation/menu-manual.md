@@ -105,7 +105,7 @@ The trigger starts chamber heat from the bed temperature. It needs the T3 thermi
 | `TIME` | 30…360 min | 180 |
 | `END TEMP` | 35…60 °C | 35 |
 
-If the item is on, cooling starts automatically after chamber heat ends. The target decreases gradually to `END TEMP`. The heater turns on periodically during cooling. This is normal.
+Automatic cooling is off by default: after chamber heat, the heater turns off immediately. To decrease the temperature gradually, turn on the `ON/OFF` item. Cooling then starts automatically after chamber heat ends. The target decreases gradually to `END TEMP`. The heater turns on periodically during cooling. This is normal.
 
 ### PID
 
