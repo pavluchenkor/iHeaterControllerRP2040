@@ -6,9 +6,9 @@ This protocol lists the planned test scenarios for iHeater r2.0 and shows which 
 
 | Status | Meaning | Scenarios |
 |---|---|---|
-| ✅ On the device | Tested on an iHeater r2.0 board | 32 |
+| ✅ On the device | Tested on an iHeater r2.0 board | 33 |
 | ☑️ On a computer | Code checked by a test, a simulation or shared code. Not tested on the device | 6 |
-| ⬜ Planned | Not tested yet | 28 |
+| ⬜ Planned | Not tested yet | 27 |
 | Total | | 66 |
 
 ## Conditions
@@ -57,7 +57,7 @@ This protocol lists the planned test scenarios for iHeater r2.0 and shows which 
 | 3.7 | Different major versions of Link and controller | ☑️ On a computer | 28 Dec | Menu and heating start are blocked, Stop works |
 | 3.8 | T1, T2 and T3 open circuit during heating | ⬜ Planned | — | — |
 | 3.9 | T1 and T2 short circuit during heating | ⬜ Planned | — | — |
-| 3.10 | Heater is on but the temperature does not rise | ⬜ Planned | — | — |
+| 3.10 | Heater is on but the temperature does not rise | ⬜ Planned | 28 Dec | Error found: the protection did not operate in 3 minutes. The code is corrected but not tested on the device yet |
 | 3.11 | Fan stops during heating | ⬜ Planned | — | — |
 | 3.12 | Power loss during heating | ⬜ Planned | — | — |
 | 3.13 | The board and version checks above, on the device | ⬜ Planned | — | — |
@@ -72,7 +72,7 @@ This protocol lists the planned test scenarios for iHeater r2.0 and shows which 
 | 4.4 | End of the print file | ✅ On the device | 28 Dec | Heating did not start again |
 | 4.5 | Stop in the app during a print | ✅ On the device | 28 Dec | Heating stopped. A new printer command in the same print did not start it |
 | 4.6 | Link restart during a print | ☑️ On a computer | 28 Dec | Heating is not interrupted |
-| 4.7 | Link restart during a print, on the device | ⬜ Planned | — | — |
+| 4.7 | Link restart during a print, on the device | ✅ On the device | 28 Dec | Without mains power. Online again in 5 s, target 40 °C kept |
 | 4.8 | Controlled cooling after `M141 S0` | ⬜ Planned | — | Cooling was disabled in the 28 Dec test |
 | 4.9 | Real print: pause, print progress in the app, end | ⬜ Planned | — | Tested so far with a file that does not move the printer |
 | 4.10 | Operation from mains without USB | ⬜ Planned | — | — |
