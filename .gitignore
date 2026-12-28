@@ -43,3 +43,8 @@ src/RFID/openspool_workflou.md
 src/RFID/PN5180_plan.md
 src/RFID/plan.md
 src/menu/json-link.md
+
+# Локальная разработка: библиотеки iDryer из соседних папок
+platformio_local.ini
+lib/idryer-core
+lib/idryer-led
