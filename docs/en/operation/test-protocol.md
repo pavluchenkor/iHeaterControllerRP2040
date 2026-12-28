@@ -57,7 +57,7 @@ This protocol lists the planned test scenarios for iHeater r2.0 and shows which 
 | 3.7 | Different major versions of Link and controller | ☑️ On a computer | 28 Dec | Menu and heating start are blocked, Stop works |
 | 3.8 | T1, T2 and T3 open circuit during heating | ⬜ Planned | — | — |
 | 3.9 | T1 and T2 short circuit during heating | ⬜ Planned | — | — |
-| 3.10 | Heater is on but the temperature does not rise | ✅ On the device | 28 Dec | Without mains power: the protection stopped heating after 249 s. Version 0.1.1 |
+| 3.10 | Heater is on but the temperature does not rise | ✅ On the device | 28 Dec | Without mains power: the protection stopped heating after 61 s. Version 0.1.2 |
 | 3.11 | Fan stops during heating | ⬜ Planned | — | — |
 | 3.12 | Power loss during heating | ⬜ Planned | — | — |
 | 3.13 | The board and version checks above, on the device | ⬜ Planned | — | — |
