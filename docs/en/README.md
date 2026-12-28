@@ -34,3 +34,4 @@ The portal and the app operate with the standalone firmware through the iDryer L
 - [Controller firmware](installation/firmware-install.md)
 - [Wiring](hardware/wiring.md)
 - [Menu and modes](operation/menu-manual.md)
+- [Test protocol](operation/test-protocol.md)

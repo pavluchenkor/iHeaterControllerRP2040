@@ -1,3 +1,4 @@
 title: Работа и управление
 nav:
   - Руководство по меню: menu-manual.md
+  - Протокол проверок: test-protocol.md
