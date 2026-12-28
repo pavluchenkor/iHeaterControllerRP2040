@@ -233,6 +233,7 @@ private:
     // Средние: шум датчиков не должен выглядеть ни приростом, ни падением мощности
     struct Sample {
       float heater = 0.0f;
+      float air = 0.0f;
       float setpoint = 0.0f;
       float duty = 0.0f;
     };
@@ -244,13 +245,16 @@ private:
     // Лестница
     float goalTemp = 0.0f;       // текущая ступень: T_now + menu.vh_heating_gain[idx]
     uint32_t goalDeadlineMs = 0; // дедлайн на взятие ступени
+    // Разрыв «нагреватель − воздух»
+    float gapBase = NAN;      // разрыв в начале отсчёта
+    uint16_t gapBadS = 0;     // секунд подряд разрыв мал и не растёт
     // Snapshot внутренней цели (замороженная цель для проверки)
     float snapshotTarget = NAN;     // именно по ней считаем inBand/дефицит
     float snapshotAtSetpoint = NAN; // какой setpoint был в момент съёма
   } vh_;
 
 
-  bool verifyHeaterUpdate_(uint32_t nowMs, float heater_temp, float heater_setpoint, float duty01, uint8_t idx);
+  bool verifyHeaterUpdate_(uint32_t nowMs, float air_temp, float heater_temp, float heater_setpoint, float duty01, uint8_t idx);
   void resetVerifyHeater_(uint32_t nowMs, float heater_temp);
 
   /**  ---- Verify Heater (klipper-like) ---- */

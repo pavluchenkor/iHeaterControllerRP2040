@@ -505,7 +505,7 @@ void DryerController::tick() {
 
   const float duty01 = runHeaterInnerPID_ToDuty01(heater_temp, heater_setpoint_, nowSec, menu.heater_max_temp[idx]);
 
-  if (verifyHeaterUpdate_(nowMs, heater_temp, heater_setpoint_, duty01, idx)) {
+  if (verifyHeaterUpdate_(nowMs, air_temp, heater_temp, heater_setpoint_, duty01, idx)) {
     driveHeater(0.0f);
     return;
   }
@@ -922,9 +922,10 @@ void DryerController::resetVerifyHeater_(uint32_t nowMs, float heater_temp) {
   // лестницу подготовим при арме
 }
 
-bool DryerController::verifyHeaterUpdate_(uint32_t nowMs, float heater_temp, float heater_setpoint, float duty01, uint8_t idx) {
-  if (isfinite(heater_temp) && isfinite(heater_setpoint)) {
+bool DryerController::verifyHeaterUpdate_(uint32_t nowMs, float air_temp, float heater_temp, float heater_setpoint, float duty01, uint8_t idx) {
+  if (isfinite(air_temp) && isfinite(heater_temp) && isfinite(heater_setpoint)) {
     vh_.tickSum.heater += heater_temp;
+    vh_.tickSum.air += air_temp;
     vh_.tickSum.setpoint += heater_setpoint;
     vh_.tickSum.duty += duty01;
     vh_.tickCount++;
@@ -937,7 +938,7 @@ bool DryerController::verifyHeaterUpdate_(uint32_t nowMs, float heater_temp, flo
   vh_.lastTickMs += VH_TICK_PERIOD_MS;
 
   // Базовые проверки и сброс состояния
-  if (!isfinite(heater_temp) || !isfinite(heater_setpoint) || !vh_.active) {
+  if (!isfinite(air_temp) || !isfinite(heater_temp) || !isfinite(heater_setpoint) || !vh_.active) {
     if (vh_.armed) {
       DEBUG_W("VH[%u] DISARMED: invalid data (T=%.1f, SP=%.1f, active=%d)", idx, heater_temp, heater_setpoint, vh_.active);
     }
@@ -946,17 +947,19 @@ bool DryerController::verifyHeaterUpdate_(uint32_t nowMs, float heater_temp, flo
     return false;
   }
 
-  // Дальше heater_temp, heater_setpoint и duty01 — средние за последние VH_AVG_TICKS тиков
+  // Дальше air_temp, heater_temp, heater_setpoint и duty01 — средние за последние VH_AVG_TICKS тиков
   VerifyHeaterState::Sample &tick = vh_.avg[vh_.avgPos];
   tick.heater = vh_.tickSum.heater / vh_.tickCount;
+  tick.air = vh_.tickSum.air / vh_.tickCount;
   tick.setpoint = vh_.tickSum.setpoint / vh_.tickCount;
   tick.duty = vh_.tickSum.duty / vh_.tickCount;
   vh_.avgPos = (vh_.avgPos + 1) % VH_AVG_TICKS;
   if (vh_.avgCount < VH_AVG_TICKS) vh_.avgCount++;
   vh_.tickSum = VerifyHeaterState::Sample{};
   vh_.tickCount = 0;
-  heater_temp = heater_setpoint = duty01 = 0.0f;
+  air_temp = heater_temp = heater_setpoint = duty01 = 0.0f;
   for (uint8_t i = 0; i < vh_.avgCount; i++) {
+    air_temp += vh_.avg[i].air / vh_.avgCount;
     heater_temp += vh_.avg[i].heater / vh_.avgCount;
     heater_setpoint += vh_.avg[i].setpoint / vh_.avgCount;
     duty01 += vh_.avg[i].duty / vh_.avgCount;
@@ -974,6 +977,8 @@ bool DryerController::verifyHeaterUpdate_(uint32_t nowMs, float heater_temp, flo
       vh_.approaching = false;
       vh_.err = 0.0f;
       vh_.snapshotTarget = NAN;
+      vh_.gapBase = NAN;
+      vh_.gapBadS = 0;
     } else if (isfinite(vh_.snapshotTarget) && heater_setpoint <= vh_.snapshotTarget - VH_SNAPSHOT_FALL_C - VH_HYST_C) {
       // Уставка упала, но мощность высокая: нагрев продолжается. Внешний ПИД качает
       // уставку на шуме датчика воздуха, поэтому err не сбрасываем.
@@ -1002,6 +1007,20 @@ bool DryerController::verifyHeaterUpdate_(uint32_t nowMs, float heater_temp, flo
   }
 
   if (!vh_.armed || !isfinite(vh_.snapshotTarget)) return false;
+
+  // Разрыв «нагреватель − воздух». Отпавший датчик показывает воздух: его показания
+  // растут вместе с камерой и проходят проверку прироста, а разрыв остаётся около нуля.
+  const float gap = heater_temp - air_temp;
+  if (!isfinite(vh_.gapBase) || gap >= VH_GAP_MIN_C || gap >= vh_.gapBase + VH_GAP_MIN_C) {
+    vh_.gapBase = gap;
+    vh_.gapBadS = 0;
+  } else if (++vh_.gapBadS >= VH_GAP_TIME_S) {
+    DEBUG_W("VH[%u] GAP: heater %.1f, air %.1f, %us at high power", idx, heater_temp, air_temp, vh_.gapBadS);
+    POST_ERROR(ERRSEV_CRITICAL, idx, ERRSRC_HEATER, ERRC_NO_RESPONSE, "Heater or its sensor fault", (int32_t)lroundf(heater_temp));
+    return true;
+  }
+  // Нагреватель заметно горячее воздуха — он греет, даже если упёрся в свой предел
+  if (gap >= VH_GAP_OK_C) vh_.err = 0.0f;
 
   // Новый снапшот при росте уставки (с гистерезисом)
   if (heater_setpoint >= vh_.snapshotTarget + VH_SNAPSHOT_RISE_C + VH_HYST_C / 2.0f) {
