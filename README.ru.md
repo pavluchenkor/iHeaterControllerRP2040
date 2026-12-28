@@ -14,7 +14,7 @@ English version: [README.md](README.md).
 
 </div>
 
-Документация: [docs/ru](docs/ru/README.md).
+Документация: [docs/ru](docs/ru/README.md). Первый запуск: [быстрый старт](docs/ru/quick-start.md).
 
 ## Способы управления
 
@@ -33,7 +33,7 @@ English version: [README.md](README.md).
 - Датчик температуры и влажности: SHT31, адрес I2C `0x44`. Датчик необязательный.
 - Выход на RGB-ленту.
 - Выход на сервопривод: заслонка или фильтр.
-- Подключение по UART к Wi-Fi модулю iDryer Link.
+- Гнёзда для модуля iDryer Link (ESP32-C3 Super Mini). Модулю нужна прошивка для iHeater, прошивка для сушилки не подходит: [инструкция](docs/ru/installation/link.md).
 
 ## Сборка
 
@@ -66,7 +66,7 @@ pio run -t upload
 
 ## Зависимости
 
-Прошивка использует библиотеку `idryer-core` в `lib/idryer-core/`.
+Прошивка использует библиотеки `idryer-core` и `idryer-led`. PlatformIO скачивает их при сборке.
 
 ## Лицензия
 

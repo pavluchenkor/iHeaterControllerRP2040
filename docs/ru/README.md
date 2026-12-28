@@ -18,7 +18,7 @@
 | Автономная прошивка | Плата | Эта документация |
 | Klipper | Хост Klipper | Папка `klipper/` репозитория |
 
-Портал и приложение работают с автономной прошивкой через модуль iDryer Link (ESP32-C3).
+Портал и приложение работают с автономной прошивкой через [модуль iDryer Link](installation/link.md) (ESP32-C3).
 
 ## Режимы
 
@@ -32,5 +32,7 @@
 
 - [Быстрый старт](quick-start.md)
 - [Прошивка контроллера](installation/firmware-install.md)
+- [Модуль iDryer Link](installation/link.md)
 - [Подключение](hardware/wiring.md)
 - [Меню и режимы](operation/menu-manual.md)
+- [Протокол проверок](operation/test-protocol.md)

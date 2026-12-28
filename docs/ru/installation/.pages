@@ -1,3 +1,4 @@
 title: Установка
 nav:
   - Прошивка контроллера: firmware-install.md
+  - Модуль iDryer Link: link.md
